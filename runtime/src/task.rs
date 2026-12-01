@@ -835,6 +835,57 @@ mod tests {
         assert_eq!(legacy.stats().joined, 1);
     }
 
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn explicit_discard_keeps_single_child_work_cleanup_and_fault() {
+        for panics in [false, true] {
+            let mut scope = TaskScope::new();
+            let gate = Arc::new(DropGate::default());
+            let _release = Release(Arc::clone(&gate));
+            let started = Arc::new(Signal::default());
+            let child_started = Arc::clone(&started);
+            let worked = Arc::new(AtomicBool::new(false));
+            let child_worked = Arc::clone(&worked);
+            let (release_work, wait_for_work) = oneshot::channel();
+            let task = scope.spawn_with_cleanup(
+                async move {
+                    child_started.set();
+                    wait_for_work.await.unwrap();
+                    child_worked.store(true, Ordering::SeqCst);
+                    assert!(!panics, "child panic after discard");
+                    17_i64
+                },
+                Cleanup(Arc::clone(&gate)),
+            );
+            watch(started.wait()).await.unwrap();
+            scope.discard(task);
+            let sent = release_work.send(());
+            watch(gate.entered.wait()).await.unwrap();
+            let mut joining = Box::pin(scope.join());
+            let pending = futures_util::poll!(&mut joining).is_pending();
+            gate.release();
+            let exit = watch(joining).await.unwrap();
+            assert!(
+                sent.is_ok() && worked.load(Ordering::SeqCst),
+                "discard stopped child work"
+            );
+            assert!(pending, "discarded child was joined before cleanup");
+            watch(gate.completed.wait()).await.unwrap();
+            if panics {
+                let error = exit.unwrap_err();
+                assert!(matches!(error.kind, crate::ErrorKind::Internal));
+                assert_eq!(error.message, "child panicked");
+                assert_eq!(
+                    scope.primary.as_ref().unwrap().kind,
+                    TaskFailureKind::Panicked
+                );
+            } else {
+                exit.unwrap();
+            }
+            assert_eq!(scope.stats().joined, 1);
+            assert_eq!(scope.stats().entries, 0);
+        }
+    }
+
     #[tokio::test]
     async fn fake_native_id_reuse_does_not_mix_unreceived_tickets_and_retire_records() {
         let mut scope = TaskScope::new();
@@ -883,6 +934,92 @@ mod tests {
             matches!(finished, Ok(Err(Exit::Body(message))) if message == "original body error")
         );
         assert_eq!(scope.stats().joined, 3);
+        assert_eq!(scope.stats().entries, 0);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn body_error_wins_over_single_child_panic_and_waits_for_cleanup() {
+        let mut scope = TaskScope::new();
+        let gate = Arc::new(DropGate::default());
+        let _release = Release(Arc::clone(&gate));
+        let task: Task<()> = scope.spawn_with_cleanup(
+            async { panic!("child already unwinding") },
+            Cleanup(Arc::clone(&gate)),
+        );
+        // The child has panicked and its Drop is still blocked. Leave the
+        // lexical body by dropping the handle before starting cancel/join.
+        watch(gate.entered.wait()).await.unwrap();
+        drop(task);
+        let mut finished = Box::pin(scope.finish(Err(Error::invalid("body sentinel"))));
+        let stayed_pending = futures_util::poll!(&mut finished).is_pending();
+        gate.release();
+        let outcome = watch(finished).await.unwrap();
+        assert!(stayed_pending, "body Err returned before child cleanup");
+        watch(gate.completed.wait()).await.unwrap();
+        assert!(matches!(outcome, Err(Exit::Body(error))
+            if matches!(error.kind, crate::ErrorKind::Invalid) && error.message == "body sentinel"));
+        assert_eq!(
+            scope.primary.as_ref().unwrap().kind,
+            TaskFailureKind::Panicked
+        );
+        assert_eq!(scope.stats().joined, 1);
+        assert_eq!(scope.stats().entries, 0);
+
+        let mut scope = TaskScope::new();
+        let task: Task<()> = scope.spawn_value(async { panic!("child fault already observed") });
+        assert_eq!(
+            watch(scope.receive(task))
+                .await
+                .unwrap()
+                .unwrap_err()
+                .kind(),
+            TaskFailureKind::Panicked
+        );
+        let outcome = watch(scope.finish(Err(Error::invalid("body sentinel"))))
+            .await
+            .unwrap();
+        assert!(matches!(outcome, Err(Exit::Body(error))
+            if matches!(error.kind, crate::ErrorKind::Invalid) && error.message == "body sentinel"));
+        assert_eq!(scope.stats().joined, 1);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn dropping_handle_keeps_child_work_and_scope_join() {
+        let mut scope = TaskScope::new();
+        let gate = Arc::new(DropGate::default());
+        let _release = Release(Arc::clone(&gate));
+        let started = Arc::new(Signal::default());
+        let child_started = Arc::clone(&started);
+        let worked = Arc::new(AtomicBool::new(false));
+        let child_worked = Arc::clone(&worked);
+        let (release_work, wait_for_work) = oneshot::channel();
+        let task = scope.spawn_with_cleanup(
+            async move {
+                child_started.set();
+                wait_for_work.await.unwrap();
+                child_worked.store(true, Ordering::SeqCst);
+                17_i64
+            },
+            Cleanup(Arc::clone(&gate)),
+        );
+
+        watch(started.wait()).await.unwrap();
+        // Exercise Task::drop without TaskScope::discard's ticket retirement.
+        drop(task);
+        let sent = release_work.send(());
+        watch(gate.entered.wait()).await.unwrap();
+        let mut joining = Box::pin(scope.join());
+        let pending = futures_util::poll!(&mut joining).is_pending();
+        gate.release();
+        watch(joining).await.unwrap().unwrap();
+
+        assert!(
+            sent.is_ok() && worked.load(Ordering::SeqCst),
+            "dropping the handle stopped child work"
+        );
+        assert!(pending, "scope joined before child cleanup");
+        assert!(gate.completed.flag.load(Ordering::SeqCst));
+        assert_eq!(scope.stats().joined, 1);
         assert_eq!(scope.stats().entries, 0);
     }
 
@@ -1029,10 +1166,10 @@ mod tests {
         let task = original.spawn_value(async { 1_u64 });
         let rejected = watch(wrong.receive(task)).await;
         let original_joined = watch(original.join()).await;
-        assert_eq!(
-            rejected.unwrap().unwrap_err().kind(),
-            TaskFailureKind::Internal
-        );
+        let failure = rejected.unwrap().unwrap_err();
+        assert_eq!(failure.kind(), TaskFailureKind::Internal);
+        let exit = watch(wrong.join()).await.unwrap().unwrap_err();
+        assert_scope_error(&exit, &failure);
         assert!(matches!(original_joined, Ok(Ok(()))));
         assert_eq!(original.stats().joined, 1);
         assert_eq!(wrong.stats().joined, 0);
@@ -1057,14 +1194,9 @@ mod tests {
         let task = missing.spawn_missing_output::<u64>();
         let rejected = watch(missing.receive(task)).await;
         let repeated = watch(missing.join()).await;
-        assert_eq!(
-            rejected.unwrap().unwrap_err().kind(),
-            TaskFailureKind::Internal
-        );
-        assert!(matches!(
-            repeated.unwrap().unwrap_err().kind,
-            crate::ErrorKind::Internal
-        ));
+        let failure = rejected.unwrap().unwrap_err();
+        assert_eq!(failure.kind(), TaskFailureKind::Internal);
+        assert_scope_error(&repeated.unwrap().unwrap_err(), &failure);
         assert_eq!(missing.stats().entries, 0);
     }
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1104,14 +1236,9 @@ mod tests {
             .abort();
         let fault = watch(external.receive(task)).await;
         let exit = watch(external.join()).await;
-        assert_eq!(
-            fault.unwrap().unwrap_err().kind(),
-            TaskFailureKind::Cancelled
-        );
-        assert!(matches!(
-            exit.unwrap().unwrap_err().kind,
-            crate::ErrorKind::Internal
-        ));
+        let failure = fault.unwrap().unwrap_err();
+        assert_eq!(failure.kind(), TaskFailureKind::Cancelled);
+        assert_scope_error(&exit.unwrap().unwrap_err(), &failure);
         assert_eq!(
             external.primary.as_ref().unwrap().kind,
             TaskFailureKind::Cancelled

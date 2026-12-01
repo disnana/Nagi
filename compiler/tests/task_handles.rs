@@ -1,11 +1,19 @@
 #[path = "support/native_triple.rs"]
 mod native_triple;
+#[path = "support/task_body_panic.rs"]
+mod task_body_panic;
 #[path = "support/task_conditional_consumption.rs"]
 mod task_conditional_consumption;
+#[path = "support/task_finish_drop.rs"]
+mod task_finish_drop;
+#[path = "support/task_permit.rs"]
+mod task_permit;
 #[path = "support/task_service.rs"]
 mod task_service;
 #[path = "support/task_service_s2.rs"]
 mod task_service_s2;
+#[path = "support/task_single_child.rs"]
+mod task_single_child;
 use nagic::{check, emit, source};
 use native_triple::Fixture;
 
@@ -353,3 +361,54 @@ fn actual_task_contracts(){
     });
 }
 "#;
+
+#[test]
+fn native_copy_capture_keeps_the_child_value_after_parent_reassignment() {
+    let high = include_str!("../src/go_backend/task_copy_capture.nagi")
+        .replace(
+            "    return ok(value)",
+            "    assert_true(value == 17)\n    return ok(value)",
+        )
+        .replace("print(parent)", "assert_true(parent == 29)");
+    let low = include_str!("../src/go_backend/task_copy_capture.low")
+        .replace(
+            "    return ok(value);",
+            "    assert_true(value == 17);\n    return ok(value);",
+        )
+        .replace("print(parent)", "assert_true(parent == 29)");
+    Fixture::new().run_three(
+        "task-copy-capture",
+        &high,
+        &low,
+        "",
+        "#[test] fn run_contract() { let rt = tokio::runtime::Runtime::new().unwrap(); assert!(rt.block_on(__nagi_main()).is_ok()); }",
+    );
+}
+
+#[test]
+fn native_copy_capture_preserves_mixed_scalar_slots() {
+    let high = include_str!("../src/go_backend/task_copy_scalars.nagi")
+        .replace("    if enabled:", "    assert_true(enabled)\n    assert_true(first == 7)\n    assert_true(second == 1)\n    if enabled:")
+        .replace("print(left)", "assert_true(left == 11 and flag == False and right == 22)");
+    let low = include_str!("../src/go_backend/task_copy_scalars.low")
+        .replace("    if enabled {", "    assert_true(enabled);\n    assert_true(first == 7);\n    assert_true(second == 1);\n    if enabled {")
+        .replace("print(left)", "assert_true(left == 11 and flag == false and right == 22)");
+    Fixture::new().run_three(
+        "task-mixed-copy-capture",
+        &high,
+        &low,
+        "",
+        "#[test] fn run_contract() { let rt = tokio::runtime::Runtime::new().unwrap(); assert!(rt.block_on(__nagi_main()).is_ok()); }",
+    );
+}
+
+#[test]
+fn native_copy_capture_with_computed_arguments() {
+    Fixture::new().run_three(
+        "task-copy-expressions",
+        include_str!("../src/go_backend/task_copy_expressions.nagi"),
+        include_str!("../src/go_backend/task_copy_expressions.low"),
+        "",
+        "#[test] fn run_contract() { let rt = tokio::runtime::Runtime::new().unwrap(); assert!(rt.block_on(__nagi_main()).is_ok()); }",
+    );
+}

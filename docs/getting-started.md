@@ -31,7 +31,7 @@ nagic --version
 nagic --help
 ```
 
-2026-10-07に公開したcompilerでは`nagic 0.1.11`と表示されます。`nagic -V`と`nagic version`でも確認できます。実際にインストールした版は`nagic --version`で確かめてください。版とヘルプの表示にはRustやプロジェクト設定は必要ありません。
+Nagi 0.3.0 を導入すると `nagic 0.3.0` と表示されます。`nagic -V`と`nagic version`でも確認できます。実際にインストールした版は`nagic --version`で確かめてください。版とヘルプの表示にはRustやプロジェクト設定は必要ありません。
 
 ### エディター拡張をインストールする
 
@@ -88,7 +88,7 @@ nagic run hello.nagi
 
 `check`と`lower`は現在どちらもHighの生成Lowを保存します。`check`が成功しても、Rust側の型・借用などの検査で`build`が失敗する場合があります。
 
-ビルド時のエラーには、対応を特定できる場合は元のNagi・Lowのファイル名と行を表示します。Nagi 0.1.11では、生成Rustの詳細を`--rust-diagnostics`で表示できます。手書きRustや元の位置を特定できないエラーは、通常表示にもRustの診断を残します。
+ビルド時のエラーには、対応を特定できる場合は元のNagi・Lowのファイル名と行を表示します。Nagi 0.3.0では、生成Rustの詳細を`--rust-diagnostics`で表示できます。手書きRustや元の位置を特定できないエラーは、通常表示にもRustの診断を残します。
 
 ```powershell
 nagic check hello.nagi
@@ -131,14 +131,14 @@ Windowsの保存先は`%LOCALAPPDATA%\Nagi\versions`で、PATHに追加する入
 
 以前の`nagi-v0.1.6/scripts/install.ps1`などのURLは0.1.6固定です。更新にはこのページの`main/scripts/install.ps1`を使ってください。Windowsの旧インストーラーが登録した版ごとのPATHも、固定の`current`へ整理します。VS Codeの`nagi.compilerPath`に旧版の絶対パスを指定している場合は、空欄に戻して自動探索するか、新しい実行ファイルの絶対パスを指定し、VS Codeを再起動してください。
 
-版を指定する場合は次のコマンドを使います。以下は公開済みNagi 0.1.11を指定する例です。過去の版へ戻す場合も、使う1版だけ残す方針は同じです。
+版を指定する場合は次のコマンドを使います。以下は Nagi 0.3.0 を指定する例です。過去の版へ戻す場合も、使う1版だけ残す方針は同じです。
 
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/disnana/Nagi/main/scripts/install.ps1'))) -Version 0.1.11
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/disnana/Nagi/main/scripts/install.ps1'))) -Version 0.3.0
 ```
 
 ```bash
-(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/disnana/Nagi/main/scripts/install.sh | bash -s -- --version 0.1.11) && export PATH="$HOME/.local/bin:$PATH"
+(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/disnana/Nagi/main/scripts/install.sh | bash -s -- --version 0.3.0) && export PATH="$HOME/.local/bin:$PATH"
 ```
 
 保存先を変更していた場合は、再実行時も同じ`-InstallDir`（PowerShell）または`--prefix`と`--bin-dir`（bash）を指定します。`-NoPath`／`--no-path`はPATHの永続設定を変更しません。その場合は固定の入口を自分でPATHへ登録してください。別の場所へ手動展開した配布物は自動削除の対象外です。
@@ -163,14 +163,14 @@ Linux・macOSでは次を実行します。
 
 ### 自分で展開する
 
-[GitHub Releases](https://github.com/disnana/Nagi/releases)から、使うOSのファイルを取得します。以下は公開済みNagi 0.1.11のファイル名です。
+[GitHub Releases](https://github.com/disnana/Nagi/releases)から、使うOSのファイルを取得します。以下は公開済みNagi 0.3.0のファイル名です。
 
 | 使う環境 | ダウンロードするファイル |
 |---|---|
-| Windows x64 | `nagi-0.1.11-windows-x86_64.zip` |
-| Linux x86_64 | `nagi-0.1.11-linux-x86_64.tar.gz` |
-| macOS Apple Silicon | `nagi-0.1.11-macos-arm64.tar.gz` |
-| macOS Intel | `nagi-0.1.11-macos-x86_64.tar.gz` |
+| Windows x64 | `nagi-0.3.0-windows-x86_64.zip` |
+| Linux x86_64 | `nagi-0.3.0-linux-x86_64.tar.gz` |
+| macOS Apple Silicon | `nagi-0.3.0-macos-arm64.tar.gz` |
+| macOS Intel | `nagi-0.3.0-macos-x86_64.tar.gz` |
 
 アーカイブ全体を展開し、`nagic`または`nagic.exe`と`runtime/`の位置を保ってください。**展開フォルダーそのもの**をPATHに追加すると、任意の場所で`nagic`を使えます。`NAGI_ROOT`は通常不要です。GitHubの「Source code」はコンパイラ入りの配布物ではありません。
 

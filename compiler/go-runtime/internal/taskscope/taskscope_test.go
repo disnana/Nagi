@@ -220,6 +220,178 @@ func TestTaskScopeReceiveWaitsForCleanupButNotSibling(t *testing.T) {
 	}
 }
 
+func TestTaskScopePublishesAfterWorkDeferAndResourceRelease(t *testing.T) {
+	type childResult struct{ businessError error }
+	type receivedResult struct {
+		value childResult
+		fault error
+	}
+	businessError := errors.New("business rejection")
+	for _, fixture := range []struct {
+		name  string
+		value childResult
+		fault error
+	}{
+		{"business_value", childResult{businessError}, nil},
+		{"child_panic", childResult{}, ErrTaskPanicked},
+	} {
+		t.Run(fixture.name, func(t *testing.T) {
+			scope := New()
+			deferEntered, allowDefer := make(chan struct{}), make(chan struct{})
+			releaseEntered, allowRelease := make(chan struct{}), make(chan struct{})
+			deferCompleted := make(chan struct{})
+			resourceReleased := make(chan struct{})
+			cleanupScope(t, scope, allowDefer, allowRelease)
+			handle, err := Spawn(scope, task(func() childResult {
+				defer func() {
+					close(deferEntered)
+					<-allowDefer
+					close(deferCompleted)
+				}()
+				if fixture.fault != nil {
+					panic("private child payload")
+				}
+				return fixture.value
+			}), func() {
+				select {
+				case <-deferCompleted:
+				default:
+					t.Error("resource cleanup started before work defer completed")
+				}
+				close(releaseEntered)
+				<-allowRelease
+				close(resourceReleased)
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			signal(t, deferEntered)
+			received := make(chan receivedResult, 1)
+			go func() {
+				value, fault := Receive(scope, handle)
+				received <- receivedResult{value, fault}
+			}()
+			waitReceiptState(t, handle.receipt, receiptReceiving)
+			assertPending := func(phase string) {
+				t.Helper()
+				scope.mu.Lock()
+				entry := scope.entries[handle.ticket]
+				pending := entry != nil && !entry.ready && !entry.recorded
+				scope.mu.Unlock()
+				if !pending {
+					t.Fatalf("%s: scope already queued or recorded completion", phase)
+				}
+				select {
+				case <-handle.receipt.done:
+					t.Fatalf("%s: receipt already published", phase)
+				case got := <-received:
+					t.Fatalf("%s: receive already returned: %+v", phase, got)
+				default:
+				}
+			}
+			assertPending("work defer")
+			close(allowDefer)
+			signal(t, releaseEntered)
+			assertPending("resource release")
+			close(allowRelease)
+
+			select {
+			case got := <-received:
+				if got.value != fixture.value || !errors.Is(got.fault, fixture.fault) {
+					t.Fatalf("receive = %+v, want value %+v and fault %v", got, fixture.value, fixture.fault)
+				}
+				select {
+				case <-resourceReleased:
+				default:
+					t.Fatal("receive returned before resource release")
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatal("receive deadline exceeded")
+			}
+			if err := scope.Finish(); !errors.Is(err, fixture.fault) {
+				t.Fatalf("finish = %v, want %v", err, fixture.fault)
+			}
+		})
+	}
+}
+
+func TestTaskScopeReceiptNotificationCanPrecedeScopeRegistration(t *testing.T) {
+	scope := New()
+	release := make(chan struct{})
+	cleanupScope(t, scope, release)
+	handle, err := Spawn(scope, task(func() int {
+		<-release
+		return 17
+	}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	func() {
+		// Let the child finish its work while scope registration is blocked.
+		// The receipt notification does not require the scope lock.
+		scope.mu.Lock()
+		defer scope.mu.Unlock()
+		close(release)
+		signal(t, handle.receipt.done)
+		entry := scope.entries[handle.ticket]
+		if entry == nil || entry.ready || entry.recorded {
+			t.Fatal("receipt notification also marked scope completion")
+		}
+	}()
+
+	waitEntryReady(t, scope, handle.ticket)
+	if value := receive(t, scope, handle); value != 17 {
+		t.Fatalf("received %d, want 17", value)
+	}
+	if err := scope.Finish(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTaskScopeProjectionInputsDistinguishValuesPanicAndGoexit(t *testing.T) {
+	type businessResult struct{ rejection error }
+	for _, fixture := range []struct {
+		name  string
+		work  func() businessResult
+		value businessResult
+		fault error
+	}{
+		{
+			name:  "business_value_with_panic_sentinel",
+			work:  func() businessResult { return businessResult{ErrTaskPanicked} },
+			value: businessResult{ErrTaskPanicked},
+		},
+		{
+			name:  "panic_with_goexit_payload",
+			work:  func() businessResult { panic(ErrTaskGoexit) },
+			fault: ErrTaskPanicked,
+		},
+		{
+			name:  "unmapped_goexit",
+			work:  func() businessResult { runtime.Goexit(); return businessResult{} },
+			fault: ErrTaskGoexit,
+		},
+	} {
+		t.Run(fixture.name, func(t *testing.T) {
+			scope := New()
+			cleanupScope(t, scope)
+			handle, err := Spawn(scope, task(fixture.work), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			value, fault := Receive(scope, handle)
+			if value != fixture.value || fault != fixture.fault {
+				t.Fatalf("receive = (%v, %v), want (%v, %v)", value, fault, fixture.value, fixture.fault)
+			}
+			if err := scope.Finish(); err != fixture.fault {
+				t.Fatalf("finish = %v, want %v", err, fixture.fault)
+			}
+		})
+	}
+}
+
 func TestTaskScopeDiscardKeepsJoinAndReleasesOutput(t *testing.T) {
 	type payload struct{ bytes []byte }
 	for _, discardAfterReady := range []bool{false, true} {
@@ -341,6 +513,7 @@ func TestTaskScopeFailureNeverPublishesAValue(t *testing.T) {
 func TestTaskScopeFinishSealsRegistrationAndJoinsDiscarded(t *testing.T) {
 	scope := New()
 	release := make(chan struct{})
+	cleanupScope(t, scope, release)
 	var cleaned atomic.Bool
 	handle, err := Spawn(scope, task(func() int { <-release; return 1 }), func() { cleaned.Store(true) })
 	if err != nil {
@@ -351,6 +524,7 @@ func TestTaskScopeFinishSealsRegistrationAndJoinsDiscarded(t *testing.T) {
 	}
 	finished := make(chan error, 1)
 	go func() { finished <- scope.Finish() }()
+	waitScopeClosed(t, scope)
 	select {
 	case err := <-finished:
 		t.Fatalf("finish returned before child cleanup: %v", err)
@@ -913,7 +1087,7 @@ func TestTaskScopeBodyErrorAbandonsOutputsBeforeCancelAndDrain(t *testing.T) {
 	blocked.receipt.mu.Lock()
 	abandoned := make(chan struct{})
 	go func() {
-		blockedScope.sealAndAbandonBodyOutputs()
+		blockedScope.RequestAbnormalExit()
 		close(abandoned)
 	}()
 	deadline := time.Now().Add(2 * time.Second)
@@ -1008,6 +1182,231 @@ func TestTaskScopeBodyErrorKeepsReceiveOwnership(t *testing.T) {
 	}
 	if abandonedScope.primary != nil || len(abandonedScope.entries) != 0 {
 		t.Fatalf("abandoned receive primary=%v entries=%d", abandonedScope.primary, len(abandonedScope.entries))
+	}
+}
+
+func TestTaskScopeAbnormalExitAbandonsAndRequestsWithoutRecording(t *testing.T) {
+	scope := New()
+	started := make(chan struct{})
+	cleanupStarted := make(chan struct{})
+	cleanupRelease := make(chan struct{})
+	cleanupScope(t, scope, cleanupRelease)
+
+	handle, err := Spawn(scope, func(ctx context.Context) int {
+		close(started)
+		<-ctx.Done()
+		return 17
+	}, func() {
+		close(cleanupStarted)
+		<-cleanupRelease
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	signal(t, started)
+	var requests atomic.Int64
+	scope.mu.Lock()
+	entry := scope.entries[handle.ticket]
+	cancel := entry.cancel
+	entry.cancel = func() {
+		requests.Add(1)
+		cancel()
+	}
+	scope.mu.Unlock()
+
+	returned := make(chan struct{}, 2)
+	for range 2 {
+		go func() {
+			scope.RequestAbnormalExit()
+			returned <- struct{}{}
+		}()
+	}
+	signal(t, returned)
+	signal(t, returned)
+	signal(t, cleanupStarted)
+	if requests.Load() != 1 {
+		t.Fatalf("cancellation requests = %d, want 1", requests.Load())
+	}
+	waitReceiptState(t, handle.receipt, receiptDiscarded)
+	if _, problem := Receive(scope, handle); problem != ErrConsumed {
+		t.Fatalf("receive after abnormal exit request = %v", problem)
+	}
+	if _, problem := Spawn(scope, task(func() int { return 99 }), nil); problem != ErrClosed {
+		t.Fatalf("spawn after abnormal exit request = %v", problem)
+	}
+	select {
+	case <-handle.receipt.done:
+		t.Fatal("abnormal exit published before cleanup")
+	default:
+	}
+	scope.mu.Lock()
+	incomplete := scope.entries[handle.ticket] == entry && !entry.ready && !entry.recorded
+	scope.mu.Unlock()
+	if !incomplete {
+		t.Fatal("abnormal exit lost or completed the pending join obligation")
+	}
+
+	close(cleanupRelease)
+	signal(t, handle.receipt.done)
+	waitEntryReady(t, scope, handle.ticket)
+	if err := scope.Finish(); err != nil {
+		t.Fatal(err)
+	}
+	if !entry.recorded || len(scope.entries) != 0 {
+		t.Fatal("finish did not record and retire the child")
+	}
+	if handle.receipt.value != nil {
+		t.Fatal("publication retained an abandoned output")
+	}
+}
+
+func TestTaskScopeInterruptibleWorkDoesNotInventValuesOrSuppressFaults(t *testing.T) {
+	unsolicited := New()
+	handle, err := SpawnInterruptible(unsolicited, func(context.Context) (int, bool) {
+		return 99, false
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Receive(unsolicited, handle); err != errUnrequestedInterruption {
+		t.Fatalf("unrequested interruption = %v", err)
+	}
+
+	wait := func(ctx context.Context) (int, bool) {
+		<-ctx.Done()
+		return 99, false
+	}
+	claimed := New()
+	handle, err = SpawnInterruptible(claimed, wait, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := make(chan error, 1)
+	go func() {
+		_, err := Receive(claimed, handle)
+		result <- err
+	}()
+	waitReceiptState(t, handle.receipt, receiptReceiving)
+	claimed.RequestAbnormalExit()
+	select {
+	case err := <-result:
+		if err != ErrMissingOutput {
+			t.Fatalf("receiving an interrupted child = %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("interrupted child did not complete")
+	}
+
+	withCleanupFault := New()
+	if _, err := SpawnInterruptible(withCleanupFault, wait, func() { panic("cleanup") }); err != nil {
+		t.Fatal(err)
+	}
+	withCleanupFault.RequestAbnormalExit()
+	if err := withCleanupFault.Finish(); err != ErrCleanupPanicked {
+		t.Fatalf("interrupted child's cleanup fault = %v", err)
+	}
+}
+
+func TestTaskScopeInterruptedReceiveLeavesJoinAndCancelWithScope(t *testing.T) {
+	scope := New()
+	release := make(chan struct{})
+	cleanupScope(t, scope, release)
+	started := make(chan struct{})
+	var childDone <-chan struct{}
+	handle, err := Spawn(scope, func(ctx context.Context) int {
+		childDone = ctx.Done()
+		close(started)
+		<-release
+		return 17
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done, claimed, returned := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(returned)
+		value, problem, completed := ReceiveUntil(scope, handle, done, func() { close(claimed) })
+		if value != 0 || problem != nil || completed {
+			t.Errorf("interrupted receive = (%v, %v, %t)", value, problem, completed)
+		}
+	}()
+	signal(t, claimed)
+	close(done)
+	signal(t, returned)
+	signal(t, started)
+	select {
+	case <-childDone:
+		t.Fatal("abandoning the claim cancelled the child")
+	default:
+	}
+	waitReceiptState(t, handle.receipt, receiptDiscarded)
+	close(release)
+	if err := scope.Finish(); err != nil || len(scope.entries) != 0 {
+		t.Fatalf("finish after abandoned receive: %v, entries=%d", err, len(scope.entries))
+	}
+}
+
+func TestTaskScopeInterruptedReceivePreservesStickyFault(t *testing.T) {
+	scope := New()
+	cleanupEntered, release := make(chan struct{}), make(chan struct{})
+	cleanupScope(t, scope, release)
+	held, err := Spawn(scope, func(ctx context.Context) int {
+		<-ctx.Done()
+		return 0
+	}, func() {
+		close(cleanupEntered)
+		<-release
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	faulted, err := Spawn(scope, task(func() int { panic("child fault") }), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Discard(scope, faulted); err != nil {
+		t.Fatal(err)
+	}
+	waitEntryReady(t, scope, faulted.ticket)
+	scope.recordReady()
+	signal(t, cleanupEntered)
+	done, claimed, returned := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(returned)
+		_, problem, completed := ReceiveUntil(scope, held, done, func() { close(claimed) })
+		if problem != nil || completed {
+			t.Errorf("interrupted sticky receive = (%v, %t)", problem, completed)
+		}
+	}()
+	signal(t, claimed)
+	close(done)
+	signal(t, returned)
+	close(release)
+	if err := scope.Finish(); err != ErrTaskPanicked || len(scope.entries) != 0 {
+		t.Fatalf("finish after interrupted fault drain: %v, entries=%d", err, len(scope.entries))
+	}
+}
+
+func TestTaskScopeInterruptedFinishPreservesQueuedAndRecordedFault(t *testing.T) {
+	scope := New()
+	handle, err := Spawn(scope, task(func() int { panic("child fault") }), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Discard(scope, handle); err != nil {
+		t.Fatal(err)
+	}
+	waitEntryReady(t, scope, handle.ticket)
+	done := make(chan struct{})
+	close(done)
+	if fault, completed := scope.FinishUntil(done, nil); fault != nil || completed {
+		t.Fatalf("interrupting queued fault: fault=%v completed=%t", fault, completed)
+	}
+	if fault := scope.Finish(); fault != ErrTaskPanicked {
+		t.Fatalf("resumed finish = %v", fault)
+	}
+	if fault, completed := scope.FinishUntil(done, nil); fault != ErrTaskPanicked || !completed {
+		t.Fatalf("finish after fault was recorded: fault=%v completed=%t", fault, completed)
 	}
 }
 

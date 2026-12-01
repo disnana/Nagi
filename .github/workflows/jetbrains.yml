@@ -213,6 +213,7 @@ jobs:
           MATRIX_JAVA_VERSION: ${{ matrix.java_version }}
         run: >-
           ./gradlew --no-daemon --stacktrace test
+          -PnagiRecordIdeInputs
           -PplatformType="$PLATFORM_TYPE" -PplatformVersion="$PLATFORM_VERSION"
           -PnagiJavaToolchainVersion="$MATRIX_JAVA_VERSION"
       - name: Verify candidate on ${{ matrix.product }} ${{ matrix.channel }}
@@ -226,6 +227,7 @@ jobs:
         run: |
           args=(--no-daemon --stacktrace verifyPlugin \
             "-PverificationArchive=$PWD/build/release-assets/nagi-jetbrains-$RELEASE_VERSION.zip" \
+            -PnagiRecordIdeInputs \
             "-PplatformType=$PLATFORM_TYPE" "-PplatformVersion=$PLATFORM_VERSION" \
             "-PnagiJavaToolchainVersion=$MATRIX_JAVA_VERSION")
           if [ -n "$MINIMUM_PLATFORM_VERSION" ]; then
@@ -247,7 +249,11 @@ jobs:
           import re
           import shutil
           import subprocess
+          import sys
           from pathlib import Path
+
+          sys.path.insert(0, "../../scripts/ci")
+          from jetbrains_sdk_metadata import select_tested_sdk
 
           platform_type = os.environ["PLATFORM_TYPE"]
           requested_version = os.environ["PLATFORM_VERSION"]
@@ -289,34 +295,12 @@ jobs:
               raise SystemExit(f"unsupported IntelliJ platform type: {platform_type}")
 
           artifact_directory = f"{distribution}-{requested_version}"
-          cache_root = Path.home() / ".gradle" / "caches"
-          candidates = sorted(
-              path for path in cache_root.rglob("product-info.json")
-              if artifact_directory in path.parts
-          )
-          if not candidates:
-              raise SystemExit(
-                  f"no product-info.json found below Gradle cache artifact {artifact_directory!r}"
-              )
-
-          resolved = []
-          for path in candidates:
-              descriptor = json.loads(path.read_text(encoding="utf-8"))
-              version = descriptor.get("version")
-              build_number = descriptor.get("buildNumber")
-              product_code = descriptor.get("productCode")
-              if not version or not build_number or not product_code:
-                  raise SystemExit(f"incomplete product-info.json: {path}")
-              identity = (version, build_number, product_code)
-              resolved.append((identity, path, descriptor))
-
-          identities = {item[0] for item in resolved}
-          if len(identities) != 1:
-              raise SystemExit(
-                  f"ambiguous SDK metadata for {artifact_directory}: {sorted(identities)}"
-              )
-
-          (version, build_number, product_code), source, descriptor = resolved[0]
+          cache_root = Path(os.environ.get("GRADLE_USER_HOME", Path.home() / ".gradle")) / "caches"
+          destination_dir = Path("build/verification-metadata")
+          source, descriptor = select_tested_sdk(destination_dir, platform_type)
+          version = descriptor["version"]
+          build_number = descriptor["buildNumber"]
+          product_code = descriptor["productCode"]
           raw_minimum_java = descriptor.get("minRequiredJavaVersion")
           minimum_java_major = int(raw_minimum_java) if raw_minimum_java is not None else None
           if minimum_java_major is not None and runtime_java_major < minimum_java_major:
@@ -324,8 +308,6 @@ jobs:
                   f"{platform_type} {version} build {build_number} requires JDK "
                   f"{minimum_java_major}, but this matrix job runs JDK {runtime_java_major}"
               )
-          destination_dir = Path("build/verification-metadata")
-          destination_dir.mkdir(parents=True, exist_ok=True)
           stem = f"{platform_type.lower()}-{channel}"
           raw_destination = destination_dir / f"{stem}-product-info.json"
           shutil.copyfile(source, raw_destination)
@@ -343,7 +325,9 @@ jobs:
               "productType": platform_type,
               "channel": channel,
               "gradleArtifactDirectory": artifact_directory,
-              "productInfoPathWithinGradleCache": source.relative_to(cache_root).as_posix(),
+              "productInfoPathWithinGradleCache": (
+                  source.relative_to(cache_root).as_posix() if source.is_relative_to(cache_root) else None
+              ),
               "productInfoSha256": raw_sha256,
           }
           (destination_dir / f"{stem}-resolved-platform.json").write_text(

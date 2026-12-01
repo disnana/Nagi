@@ -1,6 +1,6 @@
 ---
 title: Install Nagi
-description: Install the published Nagi 0.2.3 compiler and check the native application build tools.
+description: Install the published Nagi 0.3.0 compiler and check the native application build tools.
 status: released
 since: "0.1.6"
 backends: [rust]
@@ -22,7 +22,7 @@ Run the command for your operating system. The installer downloads the latest pu
 (set -o pipefail; curl -fsSL https://raw.githubusercontent.com/disnana/Nagi/main/scripts/install.sh | bash) && export PATH="$HOME/.local/bin:$PATH"
 ```
 
-Check the installation in the same terminal. The current published release reports `nagic 0.2.3`.
+Check the installation in the same terminal. Nagi 0.3.0 reports `nagic 0.3.0` when installed.
 
 ```sh
 nagic --version
@@ -47,14 +47,14 @@ When these are ready, continue with the [first Nagi program](../writing). See th
 Run the same installer again to verify and switch to the latest published release. A failed update preserves the previous command and PATH. Specify a version when you need a fixed release.
 
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/disnana/Nagi/main/scripts/install.ps1'))) -Version 0.2.3
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/disnana/Nagi/main/scripts/install.ps1'))) -Version 0.3.0
 ```
 
 ```sh
-(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/disnana/Nagi/main/scripts/install.sh | bash -s -- --version 0.2.3) && export PATH="$HOME/.local/bin:$PATH"
+(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/disnana/Nagi/main/scripts/install.sh | bash -s -- --version 0.3.0) && export PATH="$HOME/.local/bin:$PATH"
 ```
 
-These commands install the Nagi compiler itself. Nagi 0.2.3 does not provide a `nagic install <package>` command for fetching Nagi libraries.
+These commands install the Nagi compiler itself. Nagi 0.3.0 does not provide a `nagic install <package>` command for fetching Nagi libraries.
 
 ## Editor extensions
 

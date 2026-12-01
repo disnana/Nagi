@@ -1,4 +1,6 @@
+import java.nio.file.Path
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
+import org.jetbrains.intellij.platform.gradle.resolvers.path.ProductInfoPathResolver
 import org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginTask
 import org.gradle.api.GradleException
 import org.gradle.api.tasks.compile.JavaCompile
@@ -150,6 +152,37 @@ intellijPlatform {
 providers.gradleProperty("verificationArchive").orNull?.let { archivePath ->
     tasks.named<VerifyPluginTask>("verifyPlugin") {
         archiveFile.set(file(archivePath))
+    }
+}
+
+// Keep the selected product-info paths tied to the tasks that consumed the IDEs.
+if (providers.gradleProperty("nagiRecordIdeInputs").isPresent) {
+    val metadata = layout.buildDirectory.dir("verification-metadata")
+    fun recordIdeInputs(name: String, homes: List<Path>) {
+        val paths = homes.map { ProductInfoPathResolver(it).resolve().toAbsolutePath().normalize() }
+        val report = metadata.get().file(name).asFile
+        report.parentFile.mkdirs()
+        report.writeText(paths.joinToString("\n", postfix = "\n"))
+    }
+
+    tasks.test {
+        // The evidence must come from this execution, including on a restored cache.
+        outputs.upToDateWhen { false }
+        doLast {
+            val prefix = "-Didea.home.path="
+            val home = jvmArgumentProviders.flatMap { it.asArguments() }
+                .singleOrNull { it.startsWith(prefix) }?.removePrefix(prefix)
+                ?: throw GradleException("The test task did not select exactly one IDE home")
+            recordIdeInputs("test-product-info.paths", listOf(Path.of(home)))
+        }
+    }
+
+    tasks.named<VerifyPluginTask>("verifyPlugin") {
+        doFirst { ides.finalizeValue() }
+        doLast {
+            val homes = ides.files.map { if (it.isDirectory) it.toPath() else Path.of(it.readText()) }
+            recordIdeInputs("verifier-product-info.paths", homes)
+        }
     }
 }
 

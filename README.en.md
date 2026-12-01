@@ -1,10 +1,10 @@
-# Nagi 0.2.2 — a backend language in development
+# Nagi 0.3.0 — a backend language in development
 
 [日本語](README.md)
 
 Nagi is a programming language for writing typed logic in Python-like High code and combining it with Rust libraries or custom code. Backends are its main focus. Common HTTP, JSON, and database operations should have Nagi APIs; advanced integrations connect through Rust adapters.
 
-Nagi currently generates Rust code, which Rust/Cargo compiles into native executables. The language specification and standard APIs are still in development. Types, ownership, failures, and concurrency are being tested through working applications; passing `check` does not guarantee that the Rust build will succeed.
+Rust is the supported default backend. Nagi generates Rust code, which Rust/Cargo compiles into native executables. To try the Go preview, install a compatible Go toolchain and pass `--backend go` to `nagic build` or `nagic run`. See the [support matrix](website/content/docs/en/reference/support.mdx). The language specification and standard APIs are still in development. Types, ownership, failures, and concurrency are being tested through working applications; passing `check` does not guarantee that the Rust build will succeed.
 
 The name comes from the Japanese word *nagi* (凪), meaning calm seas: the surface can remain calm while the internals are busy.
 
@@ -41,7 +41,7 @@ nagic --help
 
 The [VS Code extension](https://marketplace.visualstudio.com/items?itemName=Disnana.nagi-lang) is available from the Marketplace or [GitHub Releases](https://github.com/disnana/Nagi/releases). [Nagi](editors/jetbrains-nagi/README.en.md) for IntelliJ IDEA and PyCharm is available from [JetBrains Marketplace](https://plugins.jetbrains.com/plugin/34891-nagi) or the [JetBrains 0.1.6 release](https://github.com/disnana/Nagi/releases/tag/jetbrains-v0.1.6). Check Marketplace Versions or the release notes for compatible IDE builds. The compiler and each extension are versioned separately; see the [editor guide](docs/en/editor.md) for completion, diagnostics, and navigation coverage.
 
-Nagi 0.2.2 was [released on 2026-10-27](https://github.com/disnana/Nagi/releases/tag/nagi-v0.2.2). Use `nagic run --project . --profile dev` during development. Find task-specific information in the [development quick reference](docs/en/developer-workflow.md), [capability overview](docs/en/use-cases.md), and [changelog](CHANGELOG.md). The install scripts select the latest public release. The HTTP and SQLite examples below require 0.2.0; published 0.1.11 does not include these APIs. Check the installed compiler with `nagic --version` and read the [0.2.0 migration guide](docs/en/migration-0.2.0.md) before upgrading.
+See the [changelog](CHANGELOG.md#nagi-030) for Nagi 0.3.0. Use `nagic run --project . --profile dev` during development. Find task-specific information in the [development quick reference](docs/en/developer-workflow.md), [capability overview](docs/en/use-cases.md), and [changelog](CHANGELOG.md). The install scripts select the latest public release. The HTTP and SQLite examples below require 0.2.0; published 0.1.11 does not include these APIs. Check the installed compiler with `nagic --version` and read the [0.2.0 migration guide](docs/en/migration-0.2.0.md) before upgrading.
 
 ### Uninstall
 
@@ -118,7 +118,7 @@ Applications normally use indentation-based High (`.nagi`). Low (`.low`) uses br
 
 Development will prioritize High and Rust integration while preserving Low compatibility. See [High and Low](docs/en/low-language.md) and [Rust integration](docs/en/modules-and-rust.md).
 
-## Current published scope (0.2.2)
+## Supported Rust scope (0.3.0)
 
 | Available in this source | Main limits |
 |---|---|

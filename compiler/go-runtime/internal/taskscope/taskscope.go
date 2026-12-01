@@ -9,16 +9,17 @@ import (
 )
 
 var (
-	ErrClosed          = errors.New("task scope is closed")
-	ErrInvalid         = errors.New("invalid task handle")
-	ErrWrongScope      = errors.New("task handle belongs to another scope")
-	ErrConsumed        = errors.New("task handle was already consumed")
-	ErrTaskPanicked    = errors.New("task callback panicked")
-	ErrTaskGoexit      = errors.New("task callback exited without returning")
-	ErrCleanupPanicked = errors.New("task cleanup panicked")
-	ErrCleanupGoexit   = errors.New("task cleanup exited without returning")
-	ErrMissingOutput   = errors.New("task completed without an output")
-	ErrUnconsumed      = errors.New("task scope has an unconsumed result")
+	ErrClosed                  = errors.New("task scope is closed")
+	ErrInvalid                 = errors.New("invalid task handle")
+	ErrWrongScope              = errors.New("task handle belongs to another scope")
+	ErrConsumed                = errors.New("task handle was already consumed")
+	ErrTaskPanicked            = errors.New("task callback panicked")
+	ErrTaskGoexit              = errors.New("task callback exited without returning")
+	ErrCleanupPanicked         = errors.New("task cleanup panicked")
+	ErrCleanupGoexit           = errors.New("task cleanup exited without returning")
+	ErrMissingOutput           = errors.New("task completed without an output")
+	errUnrequestedInterruption = errors.New("task interrupted without a cancellation request")
+	ErrUnconsumed              = errors.New("task scope has an unconsumed result")
 )
 
 type identity struct{ marker byte }
@@ -87,9 +88,9 @@ func (r *receipt[T]) completionFaults() []error {
 	return append([]error(nil), r.faults...)
 }
 
-// publish is the last wrapper action after the callback and cleanup boundaries.
-// Closing done proves those boundaries returned; it does not claim that the Go
-// runtime has physically destroyed the goroutine.
+// publish closes done after the callback and cleanup boundaries have completed.
+// The wrapper still queues that completion in the scope. Closing done does
+// not prove that scope accounting or goroutine termination has completed.
 func (r *receipt[T]) publish(value T, usable bool, faults []error) {
 	r.mu.Lock()
 	if usable && r.state != receiptDiscarded {
@@ -147,13 +148,14 @@ func classifyBoundary(recovered any, panicked, goexit error) error {
 // normal return, panic, or Goexit, and final publication still happens if the
 // cleanup itself panics or calls Goexit. Arbitrary panic payloads are discarded
 // without formatting or retaining them.
-func runChild[T any](ctx context.Context, work func(context.Context) T, cleanup func(), publish func(T, bool, []error)) {
+func runChild[T any](ctx context.Context, work func(context.Context) (T, bool), cleanup func(), publish func(T, bool, []error)) {
 	var value T
 	var faults []error
+	var hasOutput bool
 	workReturned := false
 	cleanupReturned := cleanup == nil
 	defer func() {
-		publish(value, workReturned && cleanupReturned && len(faults) == 0, faults)
+		publish(value, hasOutput && cleanupReturned && len(faults) == 0, faults)
 	}()
 	defer func() {
 		if !workReturned {
@@ -170,14 +172,29 @@ func runChild[T any](ctx context.Context, work func(context.Context) T, cleanup 
 		cleanup()
 		cleanupReturned = true
 	}()
-	value = work(ctx)
+	value, hasOutput = work(ctx)
 	workReturned = true
+	if !hasOutput && ctx.Err() == nil {
+		faults = append(faults, errUnrequestedInterruption)
+	}
 }
 
 // Spawn registers the receipt and cancellation owner before starting the child
 // goroutine. Cancellation is advisory: a normal callback return remains T even
 // when ctx is cancelled, including T values that contain context.Canceled.
 func Spawn[T any](scope *Scope, work func(context.Context) T, cleanup func()) (Handle[T], error) {
+	if work == nil {
+		return Handle[T]{}, ErrInvalid
+	}
+	return SpawnInterruptible(scope, func(ctx context.Context) (T, bool) {
+		return work(ctx), true
+	}, cleanup)
+}
+
+// SpawnInterruptible is for a generated child with an explicit cooperative
+// wait. A false result after cancellation publishes no value. The abandoned
+// output can still be drained, and failures in cleanup remain scope faults.
+func SpawnInterruptible[T any](scope *Scope, work func(context.Context) (T, bool), cleanup func()) (Handle[T], error) {
 	if scope == nil || work == nil {
 		return Handle[T]{}, ErrInvalid
 	}
@@ -336,25 +353,44 @@ func (scope *Scope) allRecordedLocked() bool {
 }
 
 func (scope *Scope) drain() {
+	scope.drainUntil(nil, nil)
+}
+
+func (scope *Scope) drainUntil(done <-chan struct{}, waiting func()) bool {
 	for {
 		scope.mu.Lock()
 		hasReady := len(scope.ready) != 0
 		if scope.allRecordedLocked() {
 			scope.mu.Unlock()
-			return
+			return true
 		}
 		notify := scope.notify
 		scope.mu.Unlock()
 		if hasReady {
+			select {
+			case <-done:
+				return false
+			default:
+			}
 			scope.recordReady()
 			continue
 		}
-		<-notify
+		if waiting != nil {
+			waiting()
+			waiting = nil
+		}
+		select {
+		case <-notify:
+		case <-done:
+			return false
+		}
 	}
 }
 
-func consumePrimary[T any](scope *Scope, ticket uint64, receipt *receipt[T]) error {
-	scope.drain()
+func consumePrimary[T any](scope *Scope, ticket uint64, receipt *receipt[T], done <-chan struct{}) (error, bool) {
+	if !scope.drainUntil(done, nil) {
+		return nil, false
+	}
 	scope.mu.Lock()
 	primary := scope.primary
 	receipt.mu.Lock()
@@ -363,43 +399,84 @@ func consumePrimary[T any](scope *Scope, ticket uint64, receipt *receipt[T]) err
 	receipt.mu.Unlock()
 	scope.retireLocked(ticket, receipt)
 	scope.mu.Unlock()
-	return primary
+	return primary, true
+}
+
+// The receive owns its claim until it consumes the value or abandons it.
+// A dropped claim leaves cancellation and completion recording to the owner.
+func abandonReceive[T any](scope *Scope, ticket uint64, receipt *receipt[T]) {
+	scope.mu.Lock()
+	receipt.mu.Lock()
+	abandoned := receipt.state == receiptReceiving
+	if abandoned {
+		receipt.state = receiptDiscarded
+		receipt.value = nil
+	}
+	receipt.mu.Unlock()
+	if abandoned {
+		scope.retireLocked(ticket, receipt)
+	}
+	scope.mu.Unlock()
 }
 
 // Receive claims one handle, then records completions until its target joins or
 // a sticky scope fault is observed. A sticky fault drains every child before it
 // is returned and never flattens or inspects a business T value.
 func Receive[T any](scope *Scope, handle Handle[T]) (T, error) {
+	value, problem, _ := ReceiveUntil(scope, handle, nil, nil)
+	return value, problem
+}
+
+// ReceiveUntil releases its own claim on interruption without waiting for
+// cleanup. A false completion has no value or fault to deliver to the caller.
+// The optional claim observer runs outside the scope and receipt locks.
+func ReceiveUntil[T any](scope *Scope, handle Handle[T], done <-chan struct{}, claimed func()) (T, error, bool) {
 	var zero T
 	receipt, problem := entryFor(scope, handle)
 	if problem != nil {
-		return zero, problem
+		return zero, problem, true
 	}
 	receipt.mu.Lock()
 	if receipt.state != receiptLive {
 		receipt.mu.Unlock()
-		return zero, ErrConsumed
+		return zero, ErrConsumed, true
 	}
 	receipt.state = receiptReceiving
 	receipt.mu.Unlock()
+	if done != nil || claimed != nil {
+		defer abandonReceive(scope, handle.ticket, receipt)
+	}
+	if claimed != nil {
+		claimed()
+	}
 
 	for {
 		scope.mu.Lock()
+		// If cancellation is already visible, it takes precedence over any
+		// available result. Otherwise a recorded value can be consumed here.
+		select {
+		case <-done:
+			scope.mu.Unlock()
+			return zero, nil, false
+		default:
+		}
 		if scope.primary != nil {
 			scope.mu.Unlock()
-			return zero, consumePrimary(scope, handle.ticket, receipt)
+			problem, completed := consumePrimary(scope, handle.ticket, receipt, done)
+			return zero, problem, completed
 		}
 		entry, ok := scope.entries[handle.ticket]
 		if !ok || entry.receipt != receipt {
 			scope.mu.Unlock()
-			return zero, ErrInvalid
+			return zero, ErrInvalid, true
 		}
 		if entry.recorded {
 			receipt.mu.Lock()
 			if len(receipt.faults) != 0 {
 				receipt.mu.Unlock()
 				scope.mu.Unlock()
-				return zero, consumePrimary(scope, handle.ticket, receipt)
+				problem, completed := consumePrimary(scope, handle.ticket, receipt, done)
+				return zero, problem, completed
 			}
 			if receipt.value == nil {
 				receipt.state = receiptReceived
@@ -408,7 +485,8 @@ func Receive[T any](scope *Scope, handle Handle[T]) (T, error) {
 				cancels := scope.requestCancellationLocked()
 				scope.mu.Unlock()
 				runCancels(cancels)
-				return zero, consumePrimary(scope, handle.ticket, receipt)
+				problem, completed := consumePrimary(scope, handle.ticket, receipt, done)
+				return zero, problem, completed
 			}
 			zero = *receipt.value
 			receipt.value = nil
@@ -416,7 +494,7 @@ func Receive[T any](scope *Scope, handle Handle[T]) (T, error) {
 			receipt.mu.Unlock()
 			scope.retireLocked(handle.ticket, receipt)
 			scope.mu.Unlock()
-			return zero, nil
+			return zero, nil, true
 		}
 		hasReady := len(scope.ready) != 0
 		notify := scope.notify
@@ -425,7 +503,11 @@ func Receive[T any](scope *Scope, handle Handle[T]) (T, error) {
 			scope.recordReady()
 			continue
 		}
-		<-notify
+		select {
+		case <-notify:
+		case <-done:
+			return zero, nil, false
+		}
 	}
 }
 
@@ -454,13 +536,10 @@ func (scope *Scope) seal() {
 	scope.mu.Unlock()
 }
 
-// sealAndAbandonBodyOutputs atomically seals registration and retires only
-// unclaimed body-local outputs. It runs before cancellation so lexical body
-// retirement precedes child abort/drain, matching ScopeBodyErrorExit. Values
-// completing later observe receiptDiscarded and are never installed. This only
-// ends the kernel's reference retention; it does not promise Close, a Go
-// finalizer, GC, or physical memory reclamation for T.
-func (scope *Scope) sealAndAbandonBodyOutputs() {
+// RequestAbnormalExit seals registration and abandons unclaimed body-local
+// outputs before issuing its cooperative cancellation requests. It keeps
+// claimed receives and leaves completion recording to a later drain.
+func (scope *Scope) RequestAbnormalExit() {
 	if scope == nil {
 		panic(ErrInvalid)
 	}
@@ -471,7 +550,9 @@ func (scope *Scope) sealAndAbandonBodyOutputs() {
 			scope.retireLocked(ticket, entry.receipt)
 		}
 	}
+	cancels := scope.requestCancellationLocked()
 	scope.mu.Unlock()
+	runCancels(cancels)
 }
 
 // RequestOwnerTeardown seals registration and requests cooperative cancellation
@@ -495,8 +576,7 @@ func (scope *Scope) RequestOwnerTeardown() {
 // after every registered callback and cleanup boundary has completed. Public Go
 // lowering remains a separate later stage.
 func FinishBodyError[E any](scope *Scope, bodyError E) E {
-	scope.sealAndAbandonBodyOutputs()
-	scope.RequestOwnerTeardown()
+	scope.RequestAbnormalExit()
 	scope.drain()
 	return bodyError
 }
@@ -505,22 +585,31 @@ func FinishBodyError[E any](scope *Scope, bodyError E) E {
 // cooperative sibling cancellation at the first observed fault, and drains all
 // callback/cleanup boundaries. Sticky faults take precedence over unconsumed T.
 func (scope *Scope) Finish() error {
+	problem, _ := scope.FinishUntil(nil, nil)
+	return problem
+}
+
+// FinishUntil interrupts the wait without requesting owner cancellation.
+// The optional observer runs once, outside the lock, at the first wait.
+func (scope *Scope) FinishUntil(done <-chan struct{}, waiting func()) (error, bool) {
 	if scope == nil {
-		return ErrInvalid
+		return ErrInvalid, true
 	}
 	scope.seal()
-	scope.drain()
+	if !scope.drainUntil(done, waiting) {
+		return nil, false
+	}
 	scope.mu.Lock()
 	defer scope.mu.Unlock()
 	if scope.primary != nil {
-		return scope.primary
+		return scope.primary, true
 	}
 	for _, entry := range scope.entries {
 		if entry.receipt.isUnconsumed() {
-			return ErrUnconsumed
+			return ErrUnconsumed, true
 		}
 	}
-	return nil
+	return nil, true
 }
 
 // Cancel seals the scope, requests cooperative cancellation, and drains every

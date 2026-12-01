@@ -1,10 +1,10 @@
-# Nagi 0.2.2 — 開発中のバックエンド向け言語
+# Nagi 0.3.0 — 開発中のバックエンド向け言語
 
 [English](README.en.md)
 
 Nagiは、Python風のHighで型付きの処理を書き、Rustのライブラリや自作コードを組み合わせるプログラミング言語です。主な対象はバックエンドです。よく使うHTTP・JSON・DB操作にはNagi APIを用意し、高度な処理はRustアダプターでつなぐ方針です。
 
-現在はNagiからRustコードを生成し、Rust/Cargoでネイティブ実行ファイルを作ります。仕様と標準APIは開発中です。型・所有権・失敗・並行処理の扱いを実例で検証しており、`check`に成功してもRust側の検査でビルドに失敗する場合があります。
+既定のバックエンドは Rust です。Nagi から Rust コードを生成し、Rust/Cargo でネイティブ実行ファイルを作ります。Go はプレビューです。互換性のある Go ツールチェーンを用意し、`nagic build` または `nagic run` に `--backend go` を指定します。[対応表](website/content/docs/ja/reference/support.mdx)を参照してください。仕様と標準APIは開発中です。型・所有権・失敗・並行処理の扱いを実例で検証しており、`check`に成功してもRust側の検査でビルドに失敗する場合があります。
 
 名前は日本語の「凪」に由来します。「内部は激しく動いていても、表面は凪のように穏やか」という考えを込めています。
 
@@ -41,7 +41,7 @@ nagic --help
 
 [VS Code拡張](https://marketplace.visualstudio.com/items?itemName=Disnana.nagi-lang)はMarketplaceまたは[GitHub Releases](https://github.com/disnana/Nagi/releases)から入手できます。IntelliJ IDEA・PyCharm向けの[Nagi](editors/jetbrains-nagi/README.md)は[JetBrains Marketplace](https://plugins.jetbrains.com/plugin/34891-nagi)または[JetBrains 0.1.6 Release](https://github.com/disnana/Nagi/releases/tag/jetbrains-v0.1.6)から入手できます。MarketplaceのVersionsまたはRelease notesで利用可能な版とIDE対応を確認してください。compilerと各拡張は別々に版管理します。補完・診断・定義移動などの対応範囲は[エディターの案内](docs/editor.md)を参照してください。
 
-Nagi 0.2.2は[2026-10-27に公開しました](https://github.com/disnana/Nagi/releases/tag/nagi-v0.2.2)。開発時は`nagic run --project . --profile dev`を使えます。[開発の早見表](docs/developer-workflow.md)、[できること](docs/use-cases.md)、[変更履歴](CHANGELOG.md)から目的と導入版に合う情報を探せます。インストールスクリプトは最新の公開Releaseを選びます。以下のHTTP・SQLite API例には0.2.0が必要で、公開0.1.11には含まれません。`nagic --version`で導入版を確認し、更新前に[0.2.0移行ガイド](docs/migration-0.2.0.md)を参照してください。
+Nagi 0.3.0 の変更は[変更履歴](CHANGELOG.md#nagi-030)にまとめています。開発時は`nagic run --project . --profile dev`を使えます。[開発の早見表](docs/developer-workflow.md)、[できること](docs/use-cases.md)、[変更履歴](CHANGELOG.md)から目的と導入版に合う情報を探せます。インストールスクリプトは最新の公開Releaseを選びます。以下のHTTP・SQLite API例には0.2.0が必要で、公開0.1.11には含まれません。`nagic --version`で導入版を確認し、更新前に[0.2.0移行ガイド](docs/migration-0.2.0.md)を参照してください。
 
 ### アンインストール
 
@@ -118,7 +118,7 @@ SVG・PNGには別途D2が必要です。絞り込み、推論できない関係
 
 Lowの互換性を保ちながら、当面はHighとRust連携を優先します。使い方は[HighとLow](docs/low-language.md)、Rustの資産を呼ぶ方法は[Rust連携](docs/modules-and-rust.md)へ。
 
-## 現在の公開範囲（0.2.2）
+## 正式サポートの範囲（Rust、0.3.0）
 
 | このsourceで使えるもの | 主な制限 |
 |---|---|

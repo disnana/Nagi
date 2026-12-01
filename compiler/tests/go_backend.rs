@@ -39,6 +39,9 @@ fn private_lifecycle_does_not_enable_public_actor_operations() {
 #[path = "support/backend_conformance.rs"]
 mod backend_conformance;
 
+#[path = "support/go_http.rs"]
+mod go_http;
+
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
 struct Fixture(PathBuf);
@@ -1426,40 +1429,70 @@ fn move_checker_rejections_happen_before_the_go_toolchain() {
 
 #[test]
 fn other_standard_operations_stay_unsupported_before_the_go_toolchain() {
-    let fixture = Fixture::new();
-    fixture.write(
-        "main.nagi",
-        "import std.http.server as http\ndef main():\n    status = http.status(200)\n",
-    );
-    let output = Command::new(env!("CARGO_BIN_EXE_nagic"))
-        .args([
-            "build",
-            "main.nagi",
-            "--no-project",
-            "--backend",
-            "go",
-            "--profile",
-            "dev",
-            "--out",
-            "out",
-        ])
-        .current_dir(&fixture.0)
-        .env("NAGI_GO", fixture.0.join("missing-go"))
-        .env_remove("NAGI_RUN_RETENTION")
-        .output()
-        .unwrap();
-    assert!(!output.status.success());
-    let diagnostic = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        diagnostic.contains("operation stdlib:std.http.server::status is not supported"),
-        "{diagnostic}"
-    );
-    assert!(diagnostic.contains("main.nagi:3"), "{diagnostic}");
-    assert!(
-        !diagnostic.contains("Go toolchain was not found"),
-        "{diagnostic}"
-    );
-    assert!(!fixture.0.join("out/.nagi/apps").exists());
+    for (source, expected, line) in [
+        (
+            "import std.http.server as http\ndef main():\n    status = http.status(200)\n",
+            "operation stdlib:std.http.server::status is not supported",
+            3,
+        ),
+        (
+            "def main():\n    values: List[i64] = [1]\n    encoded = json_encode(values)\n",
+            "json_encode of List[i64] is not supported",
+            3,
+        ),
+        (
+            "def main():\n    float: f64 = 1.5\n    encoded = json_encode(float)\n",
+            "json_encode of f64 is not supported",
+            3,
+        ),
+        (
+            "def main():\n    decoded = json_decode[i64](\"1\")\n",
+            "operation json_decode is not supported",
+            2,
+        ),
+        (
+            "def main():\n    value = i32(\"1\")\n",
+            "expected i64, got str",
+            2,
+        ),
+        (
+            "def main():\n    kind = error_kind(1)\n",
+            "expected Error, got i64",
+            2,
+        ),
+    ] {
+        let fixture = Fixture::new();
+        fixture.write("main.nagi", source);
+        let output = Command::new(env!("CARGO_BIN_EXE_nagic"))
+            .args([
+                "build",
+                "main.nagi",
+                "--no-project",
+                "--backend",
+                "go",
+                "--profile",
+                "dev",
+                "--out",
+                "out",
+            ])
+            .current_dir(&fixture.0)
+            .env("NAGI_GO", fixture.0.join("missing-go"))
+            .env_remove("NAGI_RUN_RETENTION")
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        let diagnostic = String::from_utf8_lossy(&output.stderr);
+        assert!(diagnostic.contains(expected), "{diagnostic}");
+        assert!(
+            diagnostic.contains(&format!("main.nagi:{line}")),
+            "{diagnostic}"
+        );
+        assert!(
+            !diagnostic.contains("Go toolchain was not found"),
+            "{diagnostic}"
+        );
+        assert!(!fixture.0.join("out/.nagi/apps").exists());
+    }
 }
 
 #[test]
@@ -1889,6 +1922,10 @@ fn main() -> unit {
     )
     .unwrap_or_else(|error| panic!("{error}"));
 
+    assert_scalar_json_encode_cli();
+    assert_checked_i32_cli();
+    assert_parse_i64_cli();
+
     let bounds = SharedCase {
         name: "shared-index-fault",
         high: r#"def selected_index() -> i64:
@@ -1915,6 +1952,308 @@ fn main() -> unit {
     };
     backend_conformance::assert_case(&bounds, &[EntryKind::High, EntryKind::SavedLow])
         .unwrap_or_else(|error| panic!("{error}"));
+}
+
+fn assert_scalar_json_encode_cli() {
+    let separators = |source: &str| {
+        source
+            .replace("@LS@", "\u{2028}")
+            .replace("@PS@", "\u{2029}")
+    };
+    let high = separators(
+        r#"def marked_text() -> str:
+    print("once")
+    return "凪<&>\"\\u2028\\@LS@@PS@\n\t\r"
+
+def main() -> Result[unit, Error]:
+    a: i8 = -128
+    b: i16 = -32768
+    c: i32 = -2147483648
+    d: i64 = -9223372036854775808
+    e: u8 = 255
+    f: u16 = 65535
+    g: u32 = 4294967295
+    h: u64 = 18446744073709551615
+    print(try json_encode(a))
+    print(try json_encode(b))
+    print(try json_encode(c))
+    print(try json_encode(d))
+    print(try json_encode(e))
+    print(try json_encode(f))
+    print(try json_encode(g))
+    print(try json_encode(h))
+    print(try json_encode(True))
+    print(try json_encode(False))
+    print(try json_encode(marked_text()))
+    owned = "retained"
+    print(try json_encode(owned))
+    return ok(print(owned))
+"#,
+    );
+    let low = separators(
+        r#"fn marked_text() -> str {
+    print("once");
+    return "凪<&>\"\\u2028\\@LS@@PS@\n\t\r";
+}
+fn main() -> Result[unit, Error] {
+    let a: i8 = -128;
+    let b: i16 = -32768;
+    let c: i32 = -2147483648;
+    let d: i64 = -9223372036854775808;
+    let e: u8 = 255;
+    let f: u16 = 65535;
+    let g: u32 = 4294967295;
+    let h: u64 = 18446744073709551615;
+    print(try json_encode(a));
+    print(try json_encode(b));
+    print(try json_encode(c));
+    print(try json_encode(d));
+    print(try json_encode(e));
+    print(try json_encode(f));
+    print(try json_encode(g));
+    print(try json_encode(h));
+    print(try json_encode(true));
+    print(try json_encode(false));
+    print(try json_encode(marked_text()));
+    let owned = "retained";
+    print(try json_encode(owned));
+    return ok(print(owned));
+}
+"#,
+    );
+    let expected = separators(concat!(
+        "-128\n-32768\n-2147483648\n-9223372036854775808\n",
+        "255\n65535\n4294967295\n18446744073709551615\ntrue\nfalse\nonce\n",
+        r#""凪<&>\"\\u2028\\@LS@@PS@\n\t\r""#,
+        "\n\"retained\"\nretained\n",
+    ))
+    .into_bytes();
+    let fixture = assert_scalar_cli_parity(&high, &low, &expected);
+    assert_scalar_writer_rust_chunks(&fixture);
+}
+
+fn assert_scalar_writer_rust_chunks(fixture: &Fixture) {
+    #[derive(Default)]
+    struct Writes(Vec<String>);
+
+    impl std::io::Write for Writes {
+        fn write(&mut self, chunk: &[u8]) -> std::io::Result<usize> {
+            self.0.push(std::str::from_utf8(chunk).unwrap().to_owned());
+            Ok(chunk.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    fn chunks(value: impl serde::Serialize) -> Vec<String> {
+        let mut writes = Writes::default();
+        serde_json::to_writer(&mut writes, &value).unwrap();
+        writes.0
+    }
+
+    let expected = [
+        chunks("凪<&>\u{2028}\u{2029}\"\\\0\u{1f}\u{08}\u{0c}\n\r\t/end"),
+        chunks(""),
+        chunks(true),
+        chunks(i64::MIN),
+        chunks(u64::MAX),
+    ];
+    fixture.write(
+        "scalar-writer/rust-chunks.json",
+        &serde_json::to_string(&expected).unwrap(),
+    );
+    fixture.write(
+        "scalar-writer/scalar_writer_test.go",
+        include_str!("fixtures/go-json/scalar_writer_test.go"),
+    );
+    let module = fixture.0.join("scalar-writer");
+    for file in ["main.go", "go.mod"] {
+        fs::copy(
+            fixture.0.join("out-go-high/go").join(file),
+            module.join(file),
+        )
+        .unwrap();
+    }
+    let go = std::env::var_os("NAGI_GO").unwrap_or_else(|| "go".into());
+    let result = Command::new(go)
+        .current_dir(module)
+        .args(["test", "-count=1", "-run", "^TestScalarWriter", "."])
+        .env("GOTOOLCHAIN", "local")
+        .env("GOWORK", "off")
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&result.stdout),
+        String::from_utf8_lossy(&result.stderr)
+    );
+}
+
+fn assert_checked_i32_cli() {
+    const HIGH: &str = r#"def marked(value: i64) -> i64:
+    print("once")
+    return value
+
+def convert(value: i64):
+    match i32(value):
+        case Ok(number):
+            print(number)
+        case Err(problem):
+            kind = error_kind(problem)
+            assert_true(kind == "invalid")
+            print(kind)
+            print(error_message(problem))
+
+def main() -> Result[unit, Error]:
+    print(try i32(-2147483648))
+    print(try i32(2147483647))
+    print(try i32(0))
+    convert(marked(2147483648))
+    convert(-2147483649)
+    convert(-9223372036854775808)
+    convert(9223372036854775807)
+    return ok(print("continued"))
+"#;
+    const LOW: &str = r#"fn marked(value: i64) -> i64 {
+    print("once");
+    return value;
+}
+fn convert(value: i64) -> unit {
+    match i32(value) {
+        case Ok(number) { print(number); }
+        case Err(problem) {
+            let kind = error_kind(problem);
+            assert_true(kind == "invalid");
+            print(kind);
+            print(error_message(problem));
+        }
+    }
+}
+fn main() -> Result[unit, Error] {
+    print(try i32(-2147483648));
+    print(try i32(2147483647));
+    print(try i32(0));
+    convert(marked(2147483648));
+    convert(-2147483649);
+    convert(-9223372036854775808);
+    convert(9223372036854775807);
+    return ok(print("continued"));
+}
+"#;
+    let underflow = i32::try_from(i64::MIN).unwrap_err();
+    let overflow = i32::try_from(i64::MAX).unwrap_err();
+    let expected = format!(
+        "-2147483648\n2147483647\n0\nonce\ninvalid\n{overflow}\ninvalid\n{underflow}\n\
+         invalid\n{underflow}\ninvalid\n{overflow}\ncontinued\n"
+    );
+    assert_scalar_cli_parity(HIGH, LOW, expected.as_bytes());
+}
+
+fn assert_parse_i64_cli() {
+    const CASES: &[&str] = &[
+        "0",
+        "+9223372036854775807",
+        "-9223372036854775808",
+        "00000000000000000000000000000042",
+        "-0",
+        "",
+        "+",
+        "-",
+        "--1",
+        " 1",
+        "42\t",
+        "1_000",
+        "１２",
+        "999999999999999999x",
+        "9223372036854775808",
+        "-9223372036854775809",
+        "9223372036854775808x",
+        "-9223372036854775809x",
+        "922337203685477580x",
+        "18446744073709551616x",
+    ];
+    let mut high = String::from(
+        r#"def show(value: view[str]):
+    match parse_i64(value):
+        case Ok(number):
+            print(number)
+        case Err(problem):
+            print(error_kind(problem))
+            print(error_message(problem))
+
+def main() -> Result[unit, Error]:
+    print(try parse_i64("+7"))
+"#,
+    );
+    let mut low = String::from(
+        r#"fn show(value: view[str]) -> unit {
+    match parse_i64(value) {
+        case Ok(number) { print(number); }
+        case Err(problem) {
+            print(error_kind(problem));
+            print(error_message(problem));
+        }
+    }
+}
+fn main() -> Result[unit, Error] {
+    print(try parse_i64("+7"));
+"#,
+    );
+    let mut expected = String::from("7\n");
+    for &input in CASES {
+        let literal = serde_json::to_string(input).unwrap();
+        high.push_str(&format!("    show(view({literal}))\n"));
+        low.push_str(&format!("    show(view({literal}));\n"));
+        match input.parse::<i64>() {
+            Ok(number) => expected.push_str(&format!("{number}\n")),
+            Err(problem) => expected.push_str(&format!("invalid\n{problem}\n")),
+        }
+    }
+    high.push_str("    return ok(print(\"continued\"))\n");
+    low.push_str("    return ok(print(\"continued\"));\n}\n");
+    expected.push_str("continued\n");
+    assert_scalar_cli_parity(&high, &low, expected.as_bytes());
+}
+
+fn assert_scalar_cli_parity(high: &str, low: &str, expected: &[u8]) -> Fixture {
+    let fixture = Fixture::new();
+    fixture.write("main.nagi", high);
+    fixture.write("manual.low", low);
+    for (source, label) in [
+        ("main.nagi", "high"),
+        ("saved.low", "saved"),
+        ("manual.low", "manual"),
+    ] {
+        for backend in ["go", "rust"] {
+            let out = format!("out-{backend}-{label}");
+            let result = fixture.command(&[
+                "run",
+                source,
+                "--no-project",
+                "--backend",
+                backend,
+                "--profile",
+                "dev",
+                "--out",
+                &out,
+            ]);
+            assert!(
+                result.status.success(),
+                "{backend}/{source}: {}",
+                String::from_utf8_lossy(&result.stderr)
+            );
+            assert_eq!(result.stdout, expected, "{backend}/{source}");
+        }
+        if label == "high" {
+            let saved = fs::read_to_string(fixture.0.join("out-go-high/generated.low")).unwrap();
+            fixture.write("saved.low", &saved);
+            fs::remove_file(fixture.0.join("main.nagi")).unwrap();
+        }
+    }
+    fixture
 }
 
 #[test]

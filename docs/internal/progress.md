@@ -1,5 +1,46 @@
 # コンパイラ・Rust境界の進捗
 
+## 2026-11-21: 通常CLIのGo CORS統合（ローカル）
+
+M21と検証済みM39を基点に、共有checkerが封印する既存の `cors_policy`、
+`cors_route`、`CorsCredentials` をGoへ接続した。Goの既存公開routeに明示設定した
+場合、canonical Originを返し、preflightはroute metadataだけで応答する。
+Go managed header／保持予算に新しい応答ヘッダー／設定を計上した。
+Rust runtimeと既定backend、HTTPの公開APIを維持する。
+[対応範囲とコマンド](go-backend-0.3-minimum.md#通常cliのcors)
+
+Linuxの通常CLIでHigh・保存Low・手書きLowをGoと既定Rustへ生成し、許可OriginのGET、
+空204 preflight、設定なしrouteの既定挙動を実TCPで確認した。
+他OS、CI、TLS／browser／proxy、独立監査は未検証。
+
+## 2026-11-21: Go M39の即時handlerと共有State（ローカル・未公開）
+
+基点はM21 `293479f3345ba697f328e99d75fb989ce014f74e`。M21は既に限定Stateを読み取れたが、
+Go生成ではState本体をhandlerへ値渡ししていた。既存の公開HTTP契約に合わせ、
+`app_default` がStateを一度保持し、直接 `serve` の名前付き即時handlerには同じ
+参照を渡す。状態型の境界、共有checkerのownership、Rust既定経路は維持する。
+[範囲と再実行コマンド](go-backend-0.3-minimum.md#m39の即時handlerと共有state)
+
+Linux x86_64でHigh・生成して保存したLow・手書きLowの2つのhandlerを、通常CLIで生成した
+Goと既定Rustの実行ファイルから実TCPで確認した。Go生成の共有参照ABIと、
+共有recordの非Copyフィールドをmoveするソースのchecker拒否も確認した。
+M21の3形式の本文上限とバイナリ往復が再度合格した。
+全workspace、他OS、CI、独立監査は未実行。
+
+## 2026-11-21: Go M21のループバックHTTP（ローカル・未公開）
+
+基点はmain `2cb7c33aff2ccc3763fa80e6d0f07240ad09570f`。共有checkerが封印した
+標準operationのidentityをGo emitterへ渡し、既存のHTTP APIの限定経路に接続した。
+通常のHigh→Low再parse/finalize、保存Lowと手書きLowの入力経路、Rust既定を維持する。
+固定長本文のbyte view、応答のコピー、本文上限と公開ルートの起動に必要な設定を
+[Go backendの対応範囲](go-backend-0.3-minimum.md#m21のループバックhttp) に記録した。
+
+Linux x86_64、Go 1.27.3、Rust 1.100.0でHigh・保存Low・手書きLowを通常CLIから
+生成し、Go/RustそれぞれでバイナリPOSTの完全一致、既定1 MiBと設定4 KiBの境界、
+超過宣言の413/close、本文なしGETの200を確認した。Goではuse-after-moveと
+`await` を含むhandlerの拒否を生成前に確認した。全workspace・race・他OS・
+独立監査・CI実行は未確認。G4の範囲は保留。
+
 ## 2026-11-01: Go private Task body-local output放棄（ローカル・未公開）
 
 main `ca848078`のprivate Task scope kernelへ、採用済み
