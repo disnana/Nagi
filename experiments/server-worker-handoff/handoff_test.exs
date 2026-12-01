@@ -67,6 +67,24 @@ defmodule HandoffTest do
     expect(ctx.socket, "reply pending v1 retained")
   end
 
+  test "a failed v2 returns new work to v1 while v1 is still draining", ctx do
+    request(ctx.socket, "hold old survives")
+    expect(ctx.socket, "started old v1")
+    assert :ok = Handoff.switch(ctx.router, ctx.v2, "v2")
+
+    request(ctx.socket, "hold interrupted new")
+    expect(ctx.socket, "started interrupted v2")
+    new_port = :sys.get_state(ctx.router).active
+    {:os_pid, new_pid} = Port.info(new_port, :os_pid)
+    assert {"", 0} = System.cmd("kill", ["-TERM", Integer.to_string(new_pid)])
+
+    expect(ctx.socket, "error interrupted worker_exited")
+    request(ctx.socket, "echo after rollback")
+    expect(ctx.socket, "reply after v1 rollback")
+    assert :ok = Handoff.release(ctx.router, "old")
+    expect(ctx.socket, "reply old v1 survives")
+  end
+
   defp request(socket, line), do: assert(:ok == :gen_tcp.send(socket, [line, "\n"]))
   defp expect(socket, line), do: assert({:ok, line <> "\n"} == :gen_tcp.recv(socket, 0, 2_000))
 end

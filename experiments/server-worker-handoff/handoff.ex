@@ -180,11 +180,13 @@ defmodule Handoff do
           false
       end)
 
-    %{
-      state
-      | active: if(state.active == port, do: nil, else: state.active),
-        draining: if(state.draining == port, do: nil, else: state.draining),
-        pending: pending
-    }
+    {active, draining} =
+      case state do
+        %{active: ^port, draining: previous} -> {previous, nil}
+        %{draining: ^port} -> {state.active, nil}
+        _ -> {state.active, state.draining}
+      end
+
+    %{state | active: active, draining: draining, pending: pending}
   end
 end
