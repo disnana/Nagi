@@ -31,7 +31,7 @@ nagic --version
 nagic --help
 ```
 
-The compiler released on 2026-10-07 reports `nagic 0.1.11`. You can also use `nagic -V` or `nagic version`. Verify the installed compiler with `nagic --version`. Version and help work without Rust or project configuration.
+Nagi 0.3.0 reports `nagic 0.3.0` when installed. You can also use `nagic -V` or `nagic version`. Verify the installed compiler with `nagic --version`. Version and help work without Rust or project configuration.
 
 ### Install an editor extension
 
@@ -129,14 +129,14 @@ Stop Nagi builds before updating. After the new command starts successfully, the
 
 Old URLs such as `nagi-v0.1.6/scripts/install.ps1` are pinned to 0.1.6. Use this page's `main/scripts/install.ps1` to update. On Windows, version-specific PATH entries from the original installer are replaced with the fixed `current` entry. If VS Code's `nagi.compilerPath` points to an old version, clear it to enable automatic discovery or set the new executable's absolute path, then restart VS Code.
 
-To select a specific version, use the commands below. These examples select the published Nagi 0.1.11. The same one-version retention policy applies.
+To select a specific version, use the commands below. These examples select Nagi 0.3.0. The same one-version retention policy applies.
 
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/disnana/Nagi/main/scripts/install.ps1'))) -Version 0.1.11
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/disnana/Nagi/main/scripts/install.ps1'))) -Version 0.3.0
 ```
 
 ```bash
-(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/disnana/Nagi/main/scripts/install.sh | bash -s -- --version 0.1.11) && export PATH="$HOME/.local/bin:$PATH"
+(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/disnana/Nagi/main/scripts/install.sh | bash -s -- --version 0.3.0) && export PATH="$HOME/.local/bin:$PATH"
 ```
 
 If you used custom locations, pass the same `-InstallDir` (PowerShell) or `--prefix` and `--bin-dir` (bash) when updating. `-NoPath` / `--no-path` leave persistent PATH settings unchanged; register the fixed command location yourself in that case. Manually extracted distributions elsewhere are not removed.
@@ -161,14 +161,14 @@ Distributions are compared with their published archives before removal. Directo
 
 ### Extract the archive yourself
 
-Download the file for your OS from [GitHub Releases](https://github.com/disnana/Nagi/releases). The names below are the published Nagi 0.1.11 filenames.
+Download the file for your OS from [GitHub Releases](https://github.com/disnana/Nagi/releases). The filenames below are for Nagi 0.3.0.
 
 | Your system | File to download |
 |---|---|
-| Windows x64 | `nagi-0.1.11-windows-x86_64.zip` |
-| Linux x86_64 | `nagi-0.1.11-linux-x86_64.tar.gz` |
-| macOS Apple Silicon | `nagi-0.1.11-macos-arm64.tar.gz` |
-| macOS Intel | `nagi-0.1.11-macos-x86_64.tar.gz` |
+| Windows x64 | `nagi-0.3.0-windows-x86_64.zip` |
+| Linux x86_64 | `nagi-0.3.0-linux-x86_64.tar.gz` |
+| macOS Apple Silicon | `nagi-0.3.0-macos-arm64.tar.gz` |
+| macOS Intel | `nagi-0.3.0-macos-x86_64.tar.gz` |
 
 Extract the whole archive and keep `runtime/` beside `nagic` or `nagic.exe`. Add **the extracted folder itself** to PATH to run `nagic` from any directory. `NAGI_ROOT` is normally unnecessary. GitHub's “Source code” downloads do not contain a prebuilt compiler.
 

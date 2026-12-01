@@ -1,6 +1,6 @@
 ---
 title: ターゲット別の対応表
-description: 公開Nagi 0.2.3のRustターゲットと開発中のGoターゲットを分けて確認します。
+description: Nagi 0.3.0 の既定の Rust バックエンドと、オプトインの Go プレビューの対応範囲。
 status: released
 since: "0.2.2"
 backends: [rust, go]
@@ -10,7 +10,7 @@ backends: [rust, go]
 
 ## 公開済みの Rust ターゲット
 
-| 機能 | Rustターゲット 0.2.3 | 次に読む |
+| 機能 | Rustターゲット 0.3.0 | 次に読む |
 |---|---|---|
 | 基本型、関数、class、`Option`、`Result`、`try` | 公開済み | [Resultとtry](../../writing/result) |
 | ownership、`view`、move検査 | 公開済み | [関数](../../writing/functions) |
@@ -26,11 +26,11 @@ backends: [rust, go]
 
 - 標準HTTP APIはPostgreSQL、WebSocket、HTTP/2、ストリーミング、サーバー側TLSを提供しません。
 - Actorは同一プロセスのTokioタスクです。BEAMプロセスと同じ障害隔離を保証しません。
-- `elif`と関数の名前付き引数は未リリースです。公開0.2.3向けソースでは使いません。
+- `elif`と関数の名前付き引数は未リリースです。公開0.3.0向けソースでは使いません。
 
-## Nagi 0.3.0 リリース候補
+## Go バックエンドのプレビュー (0.3.0)
 
-未公開の 0.3.0 候補では Rust が正式サポート対象で、既定のバックエンドです。Go はプレビューです。互換性のある外部 Go toolchain を用意し、`nagic build` または `nagic run` に `--backend go` を明示してください。公開済みの 0.2.3 には Rust バックエンドが含まれます。
+Nagi 0.3.0 の正式サポート対象と既定のバックエンドは Rust です。Go はプレビューです。互換性のある外部 Go toolchain を用意し、`nagic build` または `nagic run` に `--backend go` を明示してください。
 
 | 機能 | Go プレビューの対応状況 |
 |---|---|
@@ -46,4 +46,4 @@ backends: [rust, go]
 | 標準ライブラリの未対応機能 | 公開 Actor / Supervisor、SQLite Pool/Tx、認証、Session、CSRF は未対応。 |
 | ネイティブアダプター | Go ネイティブアダプターは未対応。Go ターゲットでは Rust 資産を拒否。 |
 
-HTTP の確認は Linux 上で、High・生成して保存した Low・手書き Low を通常の CLI に通して行いました。Go 配布 smoke の `--go-smoke` は、外部 Go toolchain を使用する明示オプションです。これらの結果は Linux の開発検証に限ります。他 OS と正式配布の検証は別途必要です。
+HTTP の確認は Linux 上で、High・生成して保存した Low・手書き Low を通常の CLI に通して行いました。Go 配布 smoke の `--go-smoke` は、外部 Go toolchain を使用する明示オプションです。リリース CI では Linux x86_64、Windows x64、macOS Intel、macOS Apple Silicon で Go バックエンドの契約テストを実行し、別のジョブで配布物を検証します。HTTP のループバック検証は、実運用のネットワーク構成まで保証するものではありません。

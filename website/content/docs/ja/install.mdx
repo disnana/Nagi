@@ -1,6 +1,6 @@
 ---
 title: Nagiをインストール
-description: 公開版Nagi 0.2.3を導入し、nagicコマンドとネイティブアプリのビルド環境を確認します。
+description: 公開版Nagi 0.3.0を導入し、nagicコマンドとネイティブアプリのビルド環境を確認します。
 status: released
 since: "0.1.6"
 backends: [rust]
@@ -22,7 +22,7 @@ backends: [rust]
 (set -o pipefail; curl -fsSL https://raw.githubusercontent.com/disnana/Nagi/main/scripts/install.sh | bash) && export PATH="$HOME/.local/bin:$PATH"
 ```
 
-同じターミナルで導入結果を確認します。現在の公開版では`nagic 0.2.3`と表示されます。
+同じターミナルで導入結果を確認します。Nagi 0.3.0 を導入すると `nagic 0.3.0` と表示されます。
 
 ```sh
 nagic --version
@@ -47,14 +47,14 @@ VS CodeやJetBrains IDEを開いていた場合は、`nagic`を見つけられ�
 同じインストールコマンドを再実行すると、Latestの公開版を検証して切り替えます。更新に失敗した場合は、以前のコマンドとPATHを維持します。特定版を導入する場合はバージョンを明示します。
 
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/disnana/Nagi/main/scripts/install.ps1'))) -Version 0.2.3
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/disnana/Nagi/main/scripts/install.ps1'))) -Version 0.3.0
 ```
 
 ```sh
-(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/disnana/Nagi/main/scripts/install.sh | bash -s -- --version 0.2.3) && export PATH="$HOME/.local/bin:$PATH"
+(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/disnana/Nagi/main/scripts/install.sh | bash -s -- --version 0.3.0) && export PATH="$HOME/.local/bin:$PATH"
 ```
 
-これはNagiコンパイラ本体の導入です。Nagiライブラリを取得する`nagic install <package>`コマンドは、0.2.3にはありません。
+これはNagiコンパイラ本体の導入です。Nagiライブラリを取得する`nagic install <package>`コマンドは、0.3.0にはありません。
 
 ## エディター拡張
 

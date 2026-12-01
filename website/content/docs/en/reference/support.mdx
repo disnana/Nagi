@@ -1,6 +1,6 @@
 ---
 title: Target support matrix
-description: Separate the published Rust target in Nagi 0.2.3 from the Go target under development.
+description: Compare the default Rust backend with the opt-in Go preview in Nagi 0.3.0.
 status: released
 since: "0.2.2"
 backends: [rust, go]
@@ -10,7 +10,7 @@ Start with [write Nagi code](../../writing) if you have not run the lessons. Use
 
 ## Released Rust target
 
-| Capability | Rust target 0.2.3 | Continue with |
+| Capability | Rust target 0.3.0 | Continue with |
 |---|---|---|
 | Basic types, functions, classes, `Option`, `Result`, `try` | Released | [Result and try](../../writing/result) |
 | Ownership, `view`, and move checking | Released | [Functions](../../writing/functions) |
@@ -26,11 +26,11 @@ Start with [write Nagi code](../../writing) if you have not run the lessons. Use
 
 - The standard HTTP API does not provide PostgreSQL, WebSocket, HTTP/2, streaming, or server-side TLS.
 - Actors are Tokio tasks in one process. They do not promise the same isolation as BEAM processes.
-- `elif` and named function arguments are Unreleased. Do not use them in source for published 0.2.3.
+- `elif` and named function arguments are Unreleased. Do not use them in source for 0.3.0.
 
-## Nagi 0.3.0 candidate
+## Go backend preview (0.3.0)
 
-Rust is the supported and default backend for the unpublished 0.3.0 candidate. Go is a preview. Use a compatible external Go toolchain and explicitly pass `--backend go` to `nagic build` or `nagic run`. The published 0.2.3 release contains the Rust backend.
+Rust is the supported and default backend in Nagi 0.3.0. Go is a preview. Use a compatible external Go toolchain and explicitly pass `--backend go` to `nagic build` or `nagic run`.
 
 | Capability | Go preview status |
 |---|---|
@@ -46,4 +46,4 @@ Rust is the supported and default backend for the unpublished 0.3.0 candidate. G
 | Unsupported standard features | Public Actor and Supervisor APIs, SQLite Pool/Tx, authentication, sessions, and CSRF are unsupported. |
 | Native adapters | Go native adapters are unsupported. The Go target rejects Rust assets. |
 
-The HTTP tests used the standard CLI on Linux with High, generated and saved Low, and handwritten Low. The distribution smoke check uses the explicit `--go-smoke` option and an external Go toolchain. These are Linux development checks. Other operating systems and formal distribution require separate verification.
+The HTTP tests used the standard CLI on Linux with High, generated and saved Low, and handwritten Low. The distribution smoke check uses the explicit `--go-smoke` option and an external Go toolchain. Release CI checks the Go backend contract and, separately, the release packages on Linux x86_64, Windows x64, macOS Intel, and macOS Apple Silicon. The HTTP loopback checks do not establish support for production network configurations.
