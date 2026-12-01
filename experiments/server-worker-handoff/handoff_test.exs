@@ -85,6 +85,7 @@ defmodule HandoffTest do
     assert {"", 0} = System.cmd("kill", ["-TERM", Integer.to_string(new_pid)])
 
     expect(ctx.socket, "error interrupted worker_exited")
+    assert {:error, :unknown_request} = Handoff.release(ctx.router, "interrupted")
     request(ctx.socket, "echo after rollback")
     expect(ctx.socket, "reply after v1 rollback")
     assert :ok = Handoff.release(ctx.router, "old")
