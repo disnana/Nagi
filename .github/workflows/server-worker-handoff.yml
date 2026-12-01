@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   loopback:
-    name: Linux OTP and Rust loopback
+    name: Linux OTP and Rust/Go loopback
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -22,12 +22,17 @@ jobs:
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # ci-pin:stable
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # ci-pin:v7
+        with:
+          go-version: '1.27.3'
+          cache: false
       - name: Install Elixir and record toolchains
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends elixir
           elixir --version
           rustc -vV
+          go version
       - name: Identify the exact Rust toolchain for the cache
         id: rust
         run: |
@@ -39,7 +44,7 @@ jobs:
         with:
           path: ${{ runner.temp }}/nagi-worker-handoff-target
           key: handoff-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.fingerprint }}-${{ hashFiles('experiments/server-worker-handoff/worker/**', 'experiments/server-worker-handoff/check.sh') }}
-      - name: Build both Rust workers and run the OTP socket tests
+      - name: Build Rust and Go workers and run the OTP socket tests
         env:
           HANDOFF_TARGET_DIR: ${{ runner.temp }}/nagi-worker-handoff-target
-        run: bash experiments/server-worker-handoff/check.sh
+        run: bash experiments/server-worker-handoff/check.sh --with-go
