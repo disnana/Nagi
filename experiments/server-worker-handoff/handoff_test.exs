@@ -67,6 +67,12 @@ defmodule HandoffTest do
     expect(ctx.socket, "reply pending v1 retained")
   end
 
+  test "an executable that cannot start leaves the connection on v1", ctx do
+    assert {:error, :worker_start_failed} = Handoff.switch(ctx.router, ctx.v2 <> ".missing", "v2")
+    request(ctx.socket, "echo next original")
+    expect(ctx.socket, "reply next v1 original")
+  end
+
   test "a failed v2 returns new work to v1 while v1 is still draining", ctx do
     request(ctx.socket, "hold old survives")
     expect(ctx.socket, "started old v1")
