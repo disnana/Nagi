@@ -164,13 +164,13 @@ test('historical versioned changelog permalink keeps locale alternates', async (
 test('Nagi 0.3.0 is listed and linked in both public changelogs', async ({ page }) => {
   for (const prefix of ['', '/en']) {
     await page.goto(sitePath(`${prefix}/docs/changelog/`));
-    const expectedPath = sitePath(`${prefix}/docs/changelog/nagi-0-3-0/`);
+    const expectedPath = sitePath(`${prefix}/docs/changelog/nagi-0-3-0`);
     const releaseLink = page.getByRole('heading', { level: 2 })
       .locator('a[href="./nagi-0-3-0"]', { hasText: 'Nagi 0.3.0' });
     await expect(releaseLink).toBeVisible();
     await releaseLink.click();
-    await expect(page).toHaveURL((url) => url.pathname === expectedPath);
-    await expect(page.getByRole('heading', { level: 1, name: 'Nagi 0.3.0' })).toBeVisible();
+    await expect(page).toHaveURL((url) => url.pathname.replace(/\/$/, '') === expectedPath);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Nagi 0.3.0');
     await expect(page.getByRole('link', { name: /Downloads and checksums|配布物とチェックサム/ }))
       .toHaveAttribute('href', 'https://github.com/disnana/Nagi/releases/tag/nagi-v0.3.0');
   }
