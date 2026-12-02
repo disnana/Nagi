@@ -49,7 +49,7 @@ test('command guide documents runnable map output without claiming package insta
   await expect(page.getByText('No matching definitions', { exact: false })).toBeVisible();
   await expect(page.getByText('map uses --output FILE', { exact: false })).toBeVisible();
   const japaneseInstallStatus = page.locator('p').filter({ hasText: 'nagic install <package>' });
-  await expect(japaneseInstallStatus).toContainText('0.2.3にはありません');
+  await expect(japaneseInstallStatus).toContainText('0.3.0にはありません');
 
   await page.goto(sitePath('/en/docs/commands/'));
   await expect(page.getByRole('heading', { level: 1, name: 'nagic commands' })).toBeVisible();
@@ -152,11 +152,24 @@ test('legacy aliases are physical pages with canonical locale routes', async ({ 
   await expect(page).toHaveURL(/\/docs\/writing\/$/);
 });
 
-test('latest versioned changelog permalink keeps locale alternates', async ({ page }) => {
+test('historical versioned changelog permalink keeps locale alternates', async ({ page }) => {
   await page.goto(sitePath('/docs/changelog/nagi-0-2-3/'));
   await expect(page.getByRole('heading', { name: 'Nagi 0.2.3', exact: true })).toBeVisible();
   await expect(page.locator('link[hreflang="en"]')).toHaveAttribute(
     'href',
     'https://nagi.disnana.com/en/docs/changelog/nagi-0-2-3/',
   );
+});
+
+test('Nagi 0.3.0 is listed and linked in both public changelogs', async ({ page }) => {
+  for (const prefix of ['', '/en']) {
+    await page.goto(sitePath(`${prefix}/docs/changelog/`));
+    const heading = page.getByRole('heading', { name: 'Nagi 0.3.0', exact: true });
+    await expect(heading).toBeVisible();
+    await heading.getByRole('link').first().click();
+    await expect(page).toHaveURL(/\/docs\/changelog\/nagi-0-3-0\/$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Nagi 0.3.0' })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Downloads and checksums|配布物とチェックサム/ }))
+      .toHaveAttribute('href', 'https://github.com/disnana/Nagi/releases/tag/nagi-v0.3.0');
+  }
 });

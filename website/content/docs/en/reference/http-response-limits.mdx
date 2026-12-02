@@ -5,7 +5,7 @@ status: released
 since: "0.2.0"
 backends: [rust]
 ---
-`ResponseLimits` is an opaque value that sets finite limits for HTTP response bodies, headers, retained responses, and fallback responses. It is available on the Rust target in published Nagi 0.2.3. HTTP is not yet supported by the Go target.
+`ResponseLimits` is an opaque value that sets finite limits for HTTP response bodies, headers, retained responses, and fallback responses. It is available on the Rust target in published Nagi 0.3.0. This response-limits example targets Rust only.
 
 ## Minimal example checked with published 0.2.3
 
@@ -106,7 +106,7 @@ Moves `options` and `limits`, validates their combination, and returns a new `Op
 
 ## Named arguments on Unreleased main
 
-Current main accepts all twelve arguments as ordered `name=value` pairs. This syntax is not included in published Nagi 0.2.3.
+Current main accepts all twelve arguments as ordered `name=value` pairs. This syntax is not included in published Nagi 0.3.0.
 
 ```text title="Unreleased main only"
 response_limits = try http.response_limits(

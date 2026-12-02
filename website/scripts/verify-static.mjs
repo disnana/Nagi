@@ -46,9 +46,9 @@ for (const source of ['ai/README.md', 'ai/skills/nagi-development/SKILL.md', 'ai
   const url = new URL(`https://github.com/disnana/Nagi/blob/main/${source}`).href;
   if (!llmsUrls.has(url)) throw new Error(`llms.txt is missing public agent source ${source}`);
 }
-if (!llms.includes('Nagi 0.2.3 is the current released Rust target')
-    || !llms.includes('Go backend work is planned')) {
-  throw new Error('llms.txt must distinguish released Rust support from planned Go work');
+if (!llms.includes('Nagi 0.3.0 is the current release')
+    || !llms.includes('Rust is the supported default backend; Go is a limited opt-in preview')) {
+  throw new Error('llms.txt must distinguish released Rust support from the opt-in Go preview');
 }
 if (/このページは移動しました|This page has moved/.test(llms)) {
   throw new Error('llms.txt must prefer canonical page titles over alias titles');

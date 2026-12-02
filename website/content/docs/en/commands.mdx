@@ -1,12 +1,12 @@
 ---
 title: nagic commands
-description: Use the checks, builds, runs, code maps, and main options in published Nagi 0.2.3 with working examples.
+description: Use the checks, builds, runs, code maps, and main options in published Nagi 0.3.0 with working examples.
 status: released
 since: "0.1.6"
 backends: [rust]
 ---
 
-`nagic` is the Nagi compiler. This page documents commands in published **Nagi 0.2.3**. Start by checking the version and help. Neither command needs Rust or a project configuration.
+`nagic` is the Nagi compiler. This page documents commands in published **Nagi 0.3.0**. Start by checking the version and help. Neither command needs Rust or a project configuration.
 
 ```sh
 nagic --version
@@ -16,7 +16,7 @@ nagic --help
 Example output:
 
 ```text
-nagic 0.2.3
+nagic 0.3.0
 ```
 
 ## Check and run one file
@@ -54,7 +54,7 @@ An explicit `SOURCE` is treated as a standalone input. A nearby `nagi.toml` is n
 | `nagic map ...` | Statically maps types, modules, or function calls | Neither |
 | `nagic version` | Prints the compiler version | Neither |
 
-`symbols` and `assist` are JSON commands for editor integration, not ordinary application workflows. `cache inspect` is an advanced, read-only observation of explicitly selected generated-output and Cargo cache roots. Nagi 0.2.3 does not provide `nagic install <package>` for downloading libraries.
+`symbols` and `assist` are JSON commands for editor integration, not ordinary application workflows. `cache inspect` is an advanced, read-only observation of explicitly selected generated-output and Cargo cache roots. Nagi 0.3.0 does not provide `nagic install <package>` for downloading libraries.
 
 Select the output directory when you want to inspect or reload saved Low.
 
@@ -156,7 +156,7 @@ nagic map types --project ./my-app --focus User --depth 1 --format html --output
 nagic map modules --project ./my-app --format svg --output modules.svg --layout elk
 ```
 
-The `architecture`, `dataflow`, `trace`, and `cost` views are not implemented in 0.2.3. If source checking fails, `map` reports the original Nagi file and line without creating or updating the requested output. An existing file at that path is preserved. It also refuses to overwrite loaded source or `nagi.toml` through `--output`.
+The `architecture`, `dataflow`, `trace`, and `cost` views are not implemented in 0.3.0. If source checking fails, `map` reports the original Nagi file and line without creating or updating the requested output. An existing file at that path is preserved. It also refuses to overwrite loaded source or `nagi.toml` through `--output`.
 
 ## Main build options
 
@@ -198,4 +198,4 @@ nagic symbols --project ./my-app > symbols.json
 nagic cache inspect --out-root ABS --cargo-root ABS --max-entries 4096 --max-depth 64
 ```
 
-Run `nagic --help` with the installed version for the exact available options. The Go target under development is not part of published Nagi 0.2.3. See the [target support matrix](../reference/support) for its status.
+Run `nagic --help` for the installed version. Rust is the default. To try the Go preview, pass `--backend go` to `nagic build` or `nagic run` with a compatible external Go toolchain. See the [target support matrix](../reference/support) for limits.

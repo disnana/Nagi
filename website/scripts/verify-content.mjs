@@ -99,6 +99,28 @@ for (const locale of locales) {
   }
 }
 
+// A release missing from both locales would otherwise pass the parity check.
+const latestCompilerHeading = [...sections.keys()].find((heading) => /^Nagi \d+\.\d+\.\d+(?:$| —)/.test(heading));
+if (!latestCompilerHeading) throw new Error('CHANGELOG.md is missing a compiler release');
+const latestCompilerVersion = latestCompilerHeading.match(/^Nagi (\d+\.\d+\.\d+)/)[1];
+const latestCompilerId = `nagi-${latestCompilerVersion.replaceAll('.', '-')}`;
+for (const locale of locales) {
+  const directory = resolve(website, `content/docs/${locale}/changelog`);
+  const release = localizedChangelog[locale].get(latestCompilerId);
+  if (!localeFiles[locale].includes(`changelog/${latestCompilerId}.mdx`)
+    || !release || release.data.status !== 'released' || release.data.since !== latestCompilerVersion) {
+    failures.push(`${locale}: missing released changelog page for ${latestCompilerId}`);
+  }
+  const index = await readFile(resolve(directory, 'index.mdx'), 'utf8');
+  if (!index.includes(`## [Nagi ${latestCompilerVersion}](./${latestCompilerId})`)) {
+    failures.push(`${locale}: changelog index is missing ${latestCompilerId}`);
+  }
+  const sidebar = JSON.parse(await readFile(resolve(directory, 'meta.json'), 'utf8'));
+  if (!sidebar.pages.includes(latestCompilerId)) {
+    failures.push(`${locale}: changelog sidebar is missing ${latestCompilerId}`);
+  }
+}
+
 const jaChangelogIds = [...localizedChangelog.ja.keys()].sort();
 const enChangelogIds = [...localizedChangelog.en.keys()].sort();
 if (JSON.stringify(jaChangelogIds) !== JSON.stringify(enChangelogIds)) {

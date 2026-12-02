@@ -1,0 +1,32 @@
+---
+title: Nagi 0.3.0
+description: Keeps Rust as the default and introduces an opt-in Go backend preview.
+status: released
+since: "0.3.0"
+backends: [rust, go]
+canonicalId: "nagi-0-3-0"
+canonicalTitle: "Nagi 0.3.0"
+canonicalSource: "CHANGELOG.md"
+canonicalDate: "2026-12-01"
+canonicalSourceHash: "sha256:624e88bf425c155c044074884eb8e3102b7b8730d57de589a696c30190ed760b"
+canonicalRawBulletCount: 6
+canonicalItemCount: 3
+---
+
+Keeps Rust as the default and introduces an opt-in Go backend preview.
+
+- Release date: `2026-12-01` (UTC)
+- [Downloads and checksums](https://github.com/disnana/Nagi/releases/tag/nagi-v0.3.0)
+
+## Complete changes
+
+{/* canonical-item: item-001 */}
+- Rust is the supported and default backend. Go is a preview. Provide a compatible external Go toolchain and pass `--backend go` to `nagic build` or `nagic run`.
+
+{/* canonical-item: item-002 */}
+- The Go preview includes limited async, loopback-verified HTTP, shared read-only State, opt-in CORS, and standalone scalar `json_encode`. Public `Task`, `scope`, `spawn`, HTTP JSON responses, and Go native adapters remain unsupported. [Support matrix](../../reference/support)
+
+{/* canonical-item: item-003 */}
+- Update the Rust runtime to `url` 2.5.9, which addresses RUSTSEC-2026-0592.
+
+[Canonical changelog](https://github.com/disnana/Nagi/blob/main/CHANGELOG.md#nagi-030)

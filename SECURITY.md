@@ -18,13 +18,13 @@ HTTP・JSONなどの外部入力による情報漏えい、意図しない実行
 
 ## 利用時の前提と制限
 
-最新の正式公開版はNagi 0.1.11です。GitHub main `e609aba158921226a632f16d41eb8b0f4ad5aebd`は開発sourceで、正式0.2.0は未リリースです。公開0.1.11の配布物と契約は変更されません。`nagic build/run`やRust連携には、コードを隔離して実行する機能はありません。信頼できないソース、`nagi.toml`、Rust依存を試すときは、秘密情報や大事なファイルのない隔離環境を使ってください。
+最新の正式公開版は[Nagi 0.3.0](https://github.com/disnana/Nagi/releases/tag/nagi-v0.3.0)です。`nagic build/run`やRust連携には、コードを隔離して実行する機能はありません。信頼できないソース、`nagi.toml`、Rust依存を試すときは、秘密情報や大事なファイルのない隔離環境を使ってください。
 
-公開0.1.11には開発mainのrequest-bound `std.auth`契約、routeごとの明示`std.http.Policy`必須化、`std.db.sqlite.Query`/`Parameters`の新しい標準契約は含まれません。開発mainでは`AuthScope`/`Grant`をrequestへ結び、標準routeには明示Policyを要求します（`public`は明示的な匿名許可です）。標準SQLite経路はcanonical literal QueryとParametersによる構造/値bind境界を使います。これらは該当する標準API経路の制約であり、アプリpolicyの正しさ、tenant認可、任意Rust、全アプリの安全性を証明しません。SF02/SF03/SF04/SF06とSF07の横断budget acceptance、SF08は未完了で、正式0.2.0のreleaseもありません。
+0.2.0で公開した標準HTTPの明示ポリシー、リクエストに結び付けた認可、SQLiteの型付きパラメーターは、該当するRustバックエンドの標準APIの制約です。アプリの認証・認可の正しさや任意のRustコードの安全性を保証しません。Goは限定プレビューです。対応範囲は[対応表](website/content/docs/ja/reference/support.mdx)を確認してください。
 
 VS Codeはワークスペース、JetBrainsはプロジェクトの信頼設定を確認してからコンパイラを起動します。起動したプログラムは、通常のアプリと同じ権限で動きます。
 
-開発mainの標準`std.http.server`は`127.0.0.1`にbindし、header・keep-alive待機、本文受信、handlerの期限と本文上限を設けます。接続・処理容量、送信・停止の期限も設定できます。公開0.1.11の旧`serve(Db, port)`とはAPI/設定/制限が異なります。各版の説明は[標準HTTPの制限](docs/http-server.md)と[旧APIの負荷試験](docs/http-capacity.md)を確認してください。
+Rustターゲットの標準`std.http.server`は`127.0.0.1`にbindし、header・keep-alive待機、本文受信、handlerの期限と本文上限を設けます。接続・処理容量、送信・停止の期限も設定できます。公開0.1.11の旧`serve(Db, port)`とはAPI/設定/制限が異なります。各版の説明は[標準HTTPの制限](docs/http-server.md)と[旧APIの負荷試験](docs/http-capacity.md)を確認してください。
 
 これらの制限は、アプリの認証・認可や処理の巻き戻しを提供しません。取消しても受理済みのDB書き込み等が完了する場合があります。開発mainの採用範囲と未完の作業は[RFC](docs/internal/security-foundation/rfc.md)と[実装計画](docs/internal/security-foundation/implementation-plan.md)、公開版との差は[CHANGELOG](CHANGELOG.md)に記載しています。
 
