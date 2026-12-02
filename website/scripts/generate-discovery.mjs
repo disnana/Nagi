@@ -59,7 +59,7 @@ const llms = [
   '# Nagi documentation',
   '',
   '> Public, versioned documentation for the Nagi backend language. Internal plans and audit logs are intentionally excluded.',
-  '> Nagi 0.2.3 is the current released Rust target. Go backend work is planned and must not be treated as published support.',
+  '> Nagi 0.3.0 is the current release. Rust is the supported default backend; Go is a limited opt-in preview.',
   '',
   ...publicDocs.map(({ title, canonical }) => `- [${title}](${canonical})`),
   '',

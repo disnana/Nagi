@@ -11,7 +11,7 @@
 - High構文にPythonと同じ`elif condition:`を追加し、既存の入れ子`else:` + `if`と同じ検査済み`if`へloweringします。Low構文と従来の`elif`識別子は維持し、VS Code / JetBrainsの補完・色・字下げも文脈に限定します。
 - Add contextual High `elif condition:` branches, lowered through the existing checked `if` representation. Preserve Low syntax and existing `elif` identifiers, with context-aware completion, coloring and indentation in both editor plugins.
 
-## Nagi 0.3.0
+## Nagi 0.3.0 — 2026-12-01
 
 - Rust は正式サポート対象の既定バックエンドです。Go はプレビューです。対応する外部 Go ツールチェーンを用意し、`nagic build` または `nagic run` で `--backend go` を指定します。
 - Rust is the supported and default backend. Go is a preview. Provide a compatible external Go toolchain and pass `--backend go` to `nagic build` or `nagic run`.

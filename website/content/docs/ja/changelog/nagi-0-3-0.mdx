@@ -1,0 +1,32 @@
+---
+title: Nagi 0.3.0
+description: Rustを既定とし、明示的に選ぶGoバックエンドのプレビューを追加した版です。
+status: released
+since: "0.3.0"
+backends: [rust, go]
+canonicalId: "nagi-0-3-0"
+canonicalTitle: "Nagi 0.3.0"
+canonicalSource: "CHANGELOG.md"
+canonicalDate: "2026-12-01"
+canonicalSourceHash: "sha256:624e88bf425c155c044074884eb8e3102b7b8730d57de589a696c30190ed760b"
+canonicalRawBulletCount: 6
+canonicalItemCount: 3
+---
+
+Rustを既定とし、明示的に選ぶGoバックエンドのプレビューを追加した版です。
+
+- 公開日: `2026-12-01` (UTC)
+- [配布物とチェックサム](https://github.com/disnana/Nagi/releases/tag/nagi-v0.3.0)
+
+## 変更内容
+
+{/* canonical-item: item-001 */}
+- Rust は正式サポート対象の既定バックエンドです。Go はプレビューです。対応する外部 Go ツールチェーンを用意し、`nagic build` または `nagic run` で `--backend go` を指定します。
+
+{/* canonical-item: item-002 */}
+- Go プレビューには限定的な async、ループバックで検証した HTTP、読み取り共有 State、明示的な CORS、スカラー値の単独 `json_encode` が含まれます。公開 `Task`、`scope`、`spawn`、HTTP JSON 応答、Go ネイティブアダプターは未対応です。[対応表](../../reference/support)
+
+{/* canonical-item: item-003 */}
+- Rust ランタイムの `url` を RUSTSEC-2026-0592 に対応した 2.5.9 に更新しました。
+
+[リポジトリの変更履歴](https://github.com/disnana/Nagi/blob/main/CHANGELOG.md#nagi-030)

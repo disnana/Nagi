@@ -5,7 +5,7 @@ status: released
 since: "0.2.0"
 backends: [rust]
 ---
-`ResponseLimits`は、HTTP応答の本文、ヘッダー、同時保持数とフォールバック応答に有限の上限を設定する値です。内部の値は直接操作できません。公開Nagi 0.2.3のRustターゲットで使えます。GoターゲットのHTTPは未対応です。
+`ResponseLimits`は、HTTP応答の本文、ヘッダー、同時保持数とフォールバック応答に有限の上限を設定する値です。内部の値は直接操作できません。公開Nagi 0.3.0のRustターゲットで使えます。この応答上限の例はRustのみを対象とします。
 
 ## 公開0.2.3で検査できる最小例
 
@@ -106,7 +106,7 @@ http.with_response_limits(
 
 ## 未リリースmainの名前付き引数
 
-現在のmainでは、12個すべてを宣言順に`name=value`で書けます。この構文は公開0.2.3には含まれません。
+現在のmainでは、12個すべてを宣言順に`name=value`で書けます。この構文は公開0.3.0には含まれません。
 
 ```text title="未リリースmainのみ"
 response_limits = try http.response_limits(

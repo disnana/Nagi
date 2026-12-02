@@ -1,12 +1,12 @@
 ---
 title: nagicコマンド
-description: 公開版Nagi 0.2.3の検査、ビルド、実行、コードマップと主要オプションを、動く例で確認します。
+description: 公開版Nagi 0.3.0の検査、ビルド、実行、コードマップと主要オプションを、動く例で確認します。
 status: released
 since: "0.1.6"
 backends: [rust]
 ---
 
-`nagic`はNagiのコンパイラです。このページは公開版 **Nagi 0.2.3** のコマンドを説明します。まず版とヘルプを確認できます。この操作にRustやプロジェクト設定は要りません。
+`nagic`はNagiのコンパイラです。このページは公開版 **Nagi 0.3.0** のコマンドを説明します。まず版とヘルプを確認できます。この操作にRustやプロジェクト設定は要りません。
 
 ```sh
 nagic --version
@@ -16,7 +16,7 @@ nagic --help
 表示例:
 
 ```text
-nagic 0.2.3
+nagic 0.3.0
 ```
 
 ## 最小ファイルを検査して実行する
@@ -54,7 +54,7 @@ Hello, Nagi!
 | `nagic map ...` | 型、モジュール、関数呼出しを静的に図へ変換する | どちらもしない |
 | `nagic version` | コンパイラの版を表示する | どちらもしない |
 
-`symbols`と`assist`はエディター連携用のJSONコマンドです。通常のアプリ開発では直接使いません。`cache inspect`は指定した生成先とCargoキャッシュを読み取り専用で観測する上級者向けコマンドです。ライブラリを取得する`nagic install <package>`は0.2.3にはありません。
+`symbols`と`assist`はエディター連携用のJSONコマンドです。通常のアプリ開発では直接使いません。`cache inspect`は指定した生成先とCargoキャッシュを読み取り専用で観測する上級者向けコマンドです。ライブラリを取得する`nagic install <package>`は0.3.0にはありません。
 
 生成したLowを確認または再読込する場合は、`lower`の生成先を明示できます。
 
@@ -156,7 +156,7 @@ nagic map types --project ./my-app --focus User --depth 1 --format html --output
 nagic map modules --project ./my-app --format svg --output modules.svg --layout elk
 ```
 
-`architecture`、`dataflow`、`trace`、`cost` viewは0.2.3では未実装です。ソースの検査に失敗した場合、`map`は元のNagiファイルと行を診断し、指定した出力を新規作成・更新しません。既に同名のファイルがあれば、その内容を保持します。また、読み込んだソースや`nagi.toml`を`--output`で上書きすることも拒否します。
+`architecture`、`dataflow`、`trace`、`cost` viewは0.3.0では未実装です。ソースの検査に失敗した場合、`map`は元のNagiファイルと行を診断し、指定した出力を新規作成・更新しません。既に同名のファイルがあれば、その内容を保持します。また、読み込んだソースや`nagi.toml`を`--output`で上書きすることも拒否します。
 
 ## ビルド用の主要オプション
 
@@ -198,4 +198,4 @@ nagic symbols --project ./my-app > symbols.json
 nagic cache inspect --out-root ABS --cargo-root ABS --max-entries 4096 --max-depth 64
 ```
 
-正確な利用可能オプションは、導入済みの版で`nagic --help`を実行して確認してください。開発中のGoターゲットは公開0.2.3に含まれません。対応状況は[ターゲット別の対応表](../reference/support)で確認できます。
+正確な利用可能オプションは、導入済みの版で`nagic --help`を実行して確認してください。Rustが既定です。Goプレビューは`nagic build`または`nagic run`で`--backend go`を指定します。外部Goツールチェーンと機能の制限は[対応表](../reference/support)を確認してください。
