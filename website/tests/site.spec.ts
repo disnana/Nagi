@@ -166,7 +166,7 @@ test('Nagi 0.3.0 is listed and linked in both public changelogs', async ({ page 
     await page.goto(sitePath(`${prefix}/docs/changelog/`));
     const expectedPath = sitePath(`${prefix}/docs/changelog/nagi-0-3-0/`);
     const releaseLink = page.getByRole('heading', { level: 2 })
-      .getByRole('link', { name: 'Nagi 0.3.0', exact: true });
+      .locator('a[href="./nagi-0-3-0"]', { hasText: 'Nagi 0.3.0' });
     await expect(releaseLink).toBeVisible();
     await releaseLink.click();
     await expect(page).toHaveURL((url) => url.pathname === expectedPath);
