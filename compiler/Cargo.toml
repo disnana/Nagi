@@ -10,7 +10,7 @@ sql-check = ["dep:rusqlite"]
 
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
+serde_json = "1.0.157"
 toml = { version = "1.1", default-features = false, features = ["std", "parse", "serde", "display"] }
 unicode-ident = "1.0"
 sha2 = "=0.10.9"
